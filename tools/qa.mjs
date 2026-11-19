@@ -210,18 +210,20 @@ async function main() {
   log.push(`retrieve → ready (+${tBack}ms)`);
   log.push(`away overlay after retrieve=${await evaluate(`document.getElementById('away').classList.contains('show')`)} (期望 false)`);
 
-  // 7. 换折法：按钮高亮 + 刻度标签 + 纸面重建
+  // 7. 换折法：从头重折（进度归零 → folding → ready）、按钮高亮、刻度标签
   await click('#styles button[data-recipe="glider"]');
   await sleep(350);
-  log.push(`recipe → ${await evaluate(`JSON.stringify({
-    id: __page.recipe,
-    pressed: document.querySelector('#styles button[data-recipe="glider"]').getAttribute('aria-pressed'),
-    ticks: document.querySelector('#ticks').textContent,
-  })`)}`);
+  const g = await evaluate("JSON.stringify({id: __page.recipe, state: __page.state, progress: +__page.progress.toFixed(3), pressed: document.querySelector('#styles button[data-recipe=\"glider\"]').getAttribute('aria-pressed'), ticks: document.getElementById('ticks').textContent})");
+  log.push(`recipe → ${g} (期望 state=folding)`);
+  const tGlider = await waitState('ready', 16000);
+  log.push(`glider refold → ready in ${tGlider}ms`);
+  await sleep(500);
   await shot('shots/qa-5-glider.png');
   await click('#styles button[data-recipe="dart"]');
   await sleep(350);
-  log.push(`recipe back → ${await evaluate('__page.recipe')}`);
+  log.push(`recipe back → ${await evaluate("JSON.stringify({ id: __page.recipe, state: __page.state })")} (期望 dart+folding)`);
+  await waitState('ready', 16000);
+  log.push(`dart refold → ready`);
 
   // 8. 换一张照片：成品态上传后纸面立刻换印花
   await evaluate('window.__oldMap = __page.paper.frontMat.map.uuid; 1');
@@ -230,7 +232,7 @@ async function main() {
   log.push(`upload → ${await evaluate(`JSON.stringify({
     state: __page.state,
     changed: __page.paper.frontMat.map.uuid !== window.__oldMap,
-    back: !!__page.paper.backMat.map,
+    backWhite: !__page.paper.backMat.map,
   })`)} (期望 changed=true)`);
   await shot('shots/qa-6-upload.png');
 

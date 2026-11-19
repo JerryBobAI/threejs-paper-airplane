@@ -310,9 +310,11 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
+  // levelShift = -1：被翻的那半垫到下面，后面展翼时翻盖动作交给留在上面的那半，
+  // 成品的朝外面才是印了照片的那一面（相纸只印单面）。
   const tHalf = stageProgress(R, 'half', p);
   if (tHalf > 0) {
-    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelShift: 1, tag: 'top' });
+    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelShift: -1, tag: 'top' });
   }
 
   // 5. 展翼：翼根线与上反角随折法不同。
@@ -325,14 +327,15 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
     const fFold = ease((p - ws.start) / (span * 0.55));
     const open = wingOpen(R, p);
     if (fFold > 0) {
-      const isTop = (face) => face.tag === 'top';
-      // 不能只排除 top：上一步刚给上层翼打了 wingTop，否则它会被再转一次
-      const isBottom = (face) => face.tag !== 'top' && face.tag !== 'wingTop';
+      const isFlipped = (face) => face.tag === 'top';
+      // 不能只排除 top：上一步刚给翻盖翼打了 wingTop，否则它会被再转一次
+      const isStatic = (face) => face.tag !== 'top' && face.tag !== 'wingTop';
       const topAngle = Math.PI * fFold + (Math.PI / 2 + R.dihedral) * open;
       const bottomAngle = (Math.PI / 2 - R.dihedral) * open;
-      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isTop, tag: 'wingTop' });
+      // 相纸只印一面：把翻盖动作交给合身时留在上面的那半，成品朝外的是印花面
+      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isStatic, tag: 'wingTop' });
       if (bottomAngle > 0) {
-        faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isBottom });
+        faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isFlipped });
       }
     }
   }

@@ -4,7 +4,6 @@ import { buildSheet, wingOpen, PAPER, RECIPES, DEFAULT_RECIPE, clamp01 } from '.
 import {
   makePrintCanvas,
   makePrintTexture,
-  makePrintTextureBack,
   makePaperFiber,
   makeCreaseMap,
 } from './paper/texture.js';
@@ -17,6 +16,7 @@ import { CameraRig } from './camera.js';
 import { Interaction } from './interact.js';
 import { Flight } from './flight.js';
 import { createUI } from './ui.js';
+import { PaperAudio } from './audio.js';
 
 const params = new URLSearchParams(location.search);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -83,7 +83,6 @@ async function init() {
   let fitMode = 'cover';
   const printCanvas = makePrintCanvas(defaultImg, fitMode, 17);
   let printTex = makePrintTexture(printCanvas);
-  let printTexBack = makePrintTextureBack(printCanvas);
   const fiber = makePaperFiber();
 
   // 折法：三种经典机型，折痕图按各自的翼根线生成
@@ -95,7 +94,7 @@ async function init() {
     return creaseMaps.get(id);
   };
 
-  const paper = new PaperMesh(printTex, printTexBack, fiber);
+  const paper = new PaperMesh(printTex, fiber);
 
   const flightGroup = new THREE.Group();
   const paperGroup = new THREE.Group();
@@ -161,23 +160,59 @@ async function init() {
     window.__progress = progress;
   }
 
+  // 折痕落位的声音：只认向前跨过阶段终点，往回拖不出声；展翼过半再来一小段纸页抖动
+  function soundProgress(from, to) {
+    if (!(to > from)) return;
+    const R = RECIPES[recipeId];
+    for (const s of R.stages) {
+      if (from < s.end && to >= s.end) audio.crease(s.key === 'wing' ? 0.75 : 0.9);
+    }
+    if (wingOpen(R, from) < 0.5 && wingOpen(R, to) >= 0.5) audio.flutter(1);
+  }
+
+  // 滑杆纸声：按真实拖动速率出，手停下来纸声跟着收
+  let seekSound = { p: 0, t: performance.now() };
   const ui = createUI({
-    onFold: () => startFold(),
-    onSeek: (p) => seek(p),
+    onFold: () => {
+      audio.tick();
+      startFold();
+    },
+    onSeek: (p) => {
+      const now = performance.now();
+      const dt = Math.max(0.016, (now - seekSound.t) / 1000);
+      audio.foldActivity(Math.abs(p - seekSound.p) / dt);
+      soundProgress(progress, p);
+      seekSound = { p, t: now };
+      seek(p);
+    },
     onSeekStart: () => {
       auto = false;
+      seekSound = { p: progress, t: performance.now() };
     },
     onUpload: (file) => handleUpload(file),
     onFit: (mode) => {
+      audio.tick();
       fitMode = mode;
       rebuildPrint(defaultImg);
     },
-    onRetrieve: () => retrieve(),
-    onRefly: () => refly(),
+    onRetrieve: () => {
+      audio.tick();
+      retrieve();
+    },
+    onRefly: () => {
+      audio.tick();
+      refly();
+    },
     onRecipe: (id) => setRecipe(id),
+    onSoundToggle: (on) => audio.setOn(on),
+    onSoundVolume: (kind, v) => audio.setVolume(kind, v),
   });
   ui.setRecipe(recipeId);
   window.__recipe = recipeId;
+
+  const audio = new PaperAudio({ onChange: (s) => ui.paintSound(s) });
+  ui.paintSound(audio.snapshot());
+  window.__audio = audio;
 
   // UI 内部的 fit 初值是 contain，这里对齐实际默认值，否则按钮文案与实际模式相反
   ui.setFit(fitMode);
@@ -195,10 +230,12 @@ async function init() {
       lastBuilt = -1;
       applyProgress(true);
     }
+    audio.crease(0.55);
     if (reduced) {
       auto = false;
       progress = 1;
       applyProgress(true);
+      audio.flutter(1);
       setState('ready');
       return;
     }
@@ -218,12 +255,16 @@ async function init() {
   function launch() {
     if (state !== 'ready' || flight.mode !== 'idle') return;
     flight.start(RECIPES[recipeId].flight);
+    audio.whoosh();
+    audio.windOn(true);
     setState('flying');
   }
 
   function retrieve() {
     if (state !== 'away') return;
     flight.retrieve();
+    audio.windOn(false);
+    audio.retrieve();
     setState('ready');
   }
 
@@ -240,26 +281,30 @@ async function init() {
     recipeId = id;
     ui.setRecipe(id);
     rig.setReadyProfile(RECIPES[id].ready);
+    window.__recipe = id;
+    audio.paperFlip();
+    // 换折法从头折：直接套新配方到当前进度会停在「折了一半的另一种飞机」上，
+    // 看起来像坏了。先回到平面照片，再整段重播一遍新折法。
+    flight.reset();
+    progress = 0;
     lastBuilt = -1;
     applyProgress(true);
-    window.__recipe = id;
+    setState('photo');
+    startFold();
   }
 
   flight.onEnd(() => {
+    audio.windOn(false);
     setState('away');
   });
 
   function rebuildPrint(img) {
     const canvas = makePrintCanvas(img, fitMode, 17);
     const tex = makePrintTexture(canvas);
-    const texBack = makePrintTextureBack(canvas);
-    paper.setPrintTexture(tex, texBack);
+    paper.setPrintTexture(tex);
     const old = printTex;
-    const oldBack = printTexBack;
     printTex = tex;
-    printTexBack = texBack;
     old?.dispose();
-    oldBack?.dispose();
   }
 
   async function handleUpload(file) {
@@ -279,6 +324,7 @@ async function init() {
       URL.revokeObjectURL(url);
       // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
       rebuildPrint(img);
+      audio.paperFlip();
       // 飞机已经飞出窗外时，换照片要能看见：让它回到桌面上，用新照片重新摆好
       if (state === 'away') {
         flight.reset();
@@ -350,13 +396,17 @@ async function init() {
     time += dt;
 
     if (auto) {
+      const prev = progress;
       progress = Math.min(1, progress + dt / PAPER.AUTO_SECONDS);
       applyProgress();
+      audio.foldActivity(1 / PAPER.AUTO_SECONDS);
+      soundProgress(prev, progress);
       if (progress >= 1) {
         auto = false;
         setState('ready');
       }
     }
+    audio.update();
 
     if (flight.mode === 'flying' || flight.mode === 'returning') flight.update(dt);
 
@@ -440,6 +490,7 @@ async function init() {
     },
     recipes: RECIPES,
     paper,
+    audio,
   };
   window.__setProgress = seek;
   window.__progress = progress;

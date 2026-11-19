@@ -48,10 +48,17 @@ async function main() {
   for (let i = 0; i < 300 && !(await ev('window.__ready===true').catch(() => false)); i++) await sleep(200);
   await sleep(1600);
   for (const style of ['dart', 'glider', 'wide']) {
+    // 换折法会从头重折，必须等到 ready 再拍
     await ev(`__page.setRecipe('${style}')`);
-    for (let i = 0; i < 50; i++) { await send('Page.captureScreenshot', { format: 'png' }); await sleep(30); }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      await send('Page.captureScreenshot', { format: 'png' });
+      await sleep(30);
+      if (await ev(`__page.state === 'ready'`).catch(() => false)) break;
+    }
+    for (let i = 0; i < 40; i++) { await send('Page.captureScreenshot', { format: 'png' }); await sleep(30); }
     await shot(style);
-    console.log('shot', style);
+    console.log('shot', style, await ev(`__page.state + ' ' + __page.recipe`));
   }
 }
 function cleanup() {

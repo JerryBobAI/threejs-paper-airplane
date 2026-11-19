@@ -37,7 +37,7 @@ function grow(geo, name, cap, itemSize) {
 }
 
 export class PaperMesh {
-  constructor(printTexture, printBackTexture, fiber) {
+  constructor(printTexture, fiber) {
     this.group = new THREE.Group();
     this.geometry = makeGeometry(VERT_CAP);
     this.edgeGeometry = makeEdgeGeometry(EDGE_CAP);
@@ -58,11 +58,10 @@ export class PaperMesh {
       vertexColors: true,
       envMapIntensity: 0.55,
     });
-    // 折好的飞机两侧都朝外：纸背也印同一张照片（横向镜像），
-    // 否则总有一整片机翼是白纸，读起来像「只折了一半」。
+    // 相纸只印一面：纸背是白纸底，只有纤维和折痕，不挂印花。
+    // 折法（见 engine.js 的「合身」山折）保证印花面留在成品朝外的一侧。
     const backMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xffffff),
-      map: printBackTexture,
+      color: new THREE.Color(0xf7f3ea),
       normalMap: fiber.normalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
       roughnessMap: fiber.roughnessMap,
@@ -96,13 +95,9 @@ export class PaperMesh {
     this.edgeMat = edgeMat;
   }
 
-  setPrintTexture(tex, backTex) {
+  setPrintTexture(tex) {
     this.frontMat.map = tex;
     this.frontMat.needsUpdate = true;
-    if (backTex) {
-      this.backMat.map = backTex;
-      this.backMat.needsUpdate = true;
-    }
   }
 
   /** 点击拾取用：正反面 + 边缘条一起算命中 */

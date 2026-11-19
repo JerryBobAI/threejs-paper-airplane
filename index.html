@@ -101,6 +101,157 @@
     letter-spacing: 0.05em;
   }
 
+  /* 右上角声音：一个按钮 + 点开的小面板，不抢画面 */
+  .sound {
+    pointer-events: auto;
+    position: fixed;
+    top: 22px;
+    right: clamp(18px, 3.4vw, 46px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    z-index: 5;
+  }
+
+  #soundBtn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(252, 247, 236, 0.62);
+    backdrop-filter: blur(10px) saturate(1.1);
+    -webkit-backdrop-filter: blur(10px) saturate(1.1);
+    box-shadow: 0 6px 18px rgba(52, 38, 22, 0.1);
+  }
+
+  #soundBtn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  #soundBtn .slash { display: none; }
+  .sound.muted #soundBtn .wave { display: none; }
+  .sound.muted #soundBtn .slash { display: block; }
+
+  /* 提示游离在按钮左侧同一行：它一消失，按钮不会跟着跳 38px */
+  #soundHint {
+    position: absolute;
+    top: 5px;
+    right: 48px;
+    white-space: nowrap;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    background: rgba(43, 37, 30, 0.78);
+    color: var(--paper-strong);
+    border-color: transparent;
+    animation: breathe 1.8s ease-in-out infinite;
+  }
+
+  #soundHint:hover { background: rgba(43, 37, 30, 0.9); border-color: transparent; }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 0.72; }
+    50% { opacity: 1; }
+  }
+
+  .sound-panel {
+    width: 216px;
+    padding: 12px 14px 13px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 251, 240, 0.7);
+    background: rgba(252, 247, 236, 0.92);
+    backdrop-filter: blur(16px) saturate(1.1);
+    -webkit-backdrop-filter: blur(16px) saturate(1.1);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sound-panel[hidden], #soundHint[hidden] { display: none; }
+
+  #soundOn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+  }
+
+  #soundOn .pill {
+    width: 30px;
+    height: 17px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(58, 48, 36, 0.14);
+    position: relative;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  #soundOn .pill i {
+    position: absolute;
+    top: 1.5px;
+    left: 1.5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--paper-strong);
+    box-shadow: 0 1px 3px rgba(40, 30, 18, 0.3);
+    transition: transform 0.2s ease;
+  }
+
+  #soundOn[aria-checked="true"] .pill {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  #soundOn[aria-checked="true"] .pill i { transform: translateX(13px); }
+
+  #soundOn em {
+    font-style: normal;
+    min-width: 1.6em;
+    text-align: right;
+    color: var(--ink-soft);
+  }
+
+  .vol {
+    display: grid;
+    grid-template-columns: 34px 1fr 38px;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+  }
+
+  .vol input[type="range"] {
+    min-width: 0;
+    height: 24px;
+    touch-action: none;
+  }
+
+  .vol b {
+    font-weight: 500;
+    text-align: right;
+    font-size: 10.5px;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
   .dock {
     pointer-events: auto;
     align-self: center;
@@ -261,17 +412,29 @@
     letter-spacing: 0.06em;
   }
 
+  .footer {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  /* 放飞后出现的两个按钮挂在底栏上方，跟着底栏高度走：
+     写死 fixed bottom 时窄屏 / 矮窗口底栏变高就会被压进折法按钮行 */
   .away {
     pointer-events: auto;
-    position: fixed;
+    position: absolute;
     left: 50%;
-    bottom: 190px;
+    bottom: calc(100% + 12px);
     transform: translateX(-50%) translateY(8px);
     display: flex;
     gap: 10px;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.3s ease, transform 0.3s ease;
+    z-index: 2;
+    white-space: nowrap;
   }
 
   .away.show {
@@ -281,11 +444,12 @@
   }
 
   #toast {
-    position: fixed;
+    position: absolute;
     left: 50%;
-    /* 抬到底栏上方：压在上面会被半透明面板糊住还挡住滑杆 */
-    bottom: 168px;
+    /* 同样挂底栏上方：压在上面会被半透明面板糊住还挡住滑杆 */
+    bottom: calc(100% + 62px);
     transform: translateX(-50%) translateY(6px);
+    z-index: 3;
     padding: 8px 16px;
     border-radius: 999px;
     background: rgba(43, 37, 30, 0.82);
@@ -345,8 +509,7 @@
     .masthead .rule { display: none; }
     .dock { width: 94vw; padding: 13px 14px 12px; border-radius: 16px; }
     button, .btn { padding: 8px 12px; font-size: 11.5px; }
-    .away { bottom: 212px; }
-    #toast { bottom: 232px; }
+    .sound { top: 14px; right: 14px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -369,35 +532,64 @@
     </div>
   </header>
 
-  <section class="dock" id="dock">
-    <div class="styles" id="styles" role="group" aria-label="折法">
-      <span class="cap">折法</span>
-      <button data-recipe="dart" aria-pressed="true">经典飞镖</button>
-      <button data-recipe="glider" aria-pressed="false">宽翼滑翔机</button>
-      <button data-recipe="wide" aria-pressed="false">宽体飞镖</button>
+  <div class="sound" id="sound">
+    <button id="soundHint" type="button" hidden>轻触开声</button>
+    <button id="soundBtn" type="button" aria-pressed="true" aria-label="声音设置" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5h3.2L11.5 6v12L7.2 14.5H4z"/>
+        <path class="wave" d="M15.2 9.2a4 4 0 0 1 0 5.6"/>
+        <path class="wave" d="M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/>
+        <path class="slash" d="M15 9l6 6M21 9l-6 6"/>
+      </svg>
+    </button>
+    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="声音设置" hidden>
+      <button id="soundOn" type="button" role="switch" aria-checked="true">
+        <span>声音</span>
+        <span class="pill"><i></i></span>
+        <em id="soundOnText">开</em>
+      </button>
+      <label class="vol">
+        <span>音乐</span>
+        <input id="volMusic" type="range" min="0" max="100" step="5" value="45" aria-label="背景音乐音量">
+        <b id="volMusicV">45%</b>
+      </label>
+      <label class="vol">
+        <span>音效</span>
+        <input id="volSfx" type="range" min="0" max="100" step="5" value="80" aria-label="音效音量">
+        <b id="volSfxV">80%</b>
+      </label>
     </div>
-    <div class="row">
-      <button class="primary" id="foldBtn">折成飞机</button>
-      <label class="btn" id="uploadBtn" for="file">换一张照片</label>
-      <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-      <button id="fitBtn" aria-pressed="false" title="照片在纸面上的填充方式">完整显示</button>
+  </div>
+
+  <div class="footer">
+    <div class="away" id="away">
+      <button id="retrieveBtn">取回纸飞机</button>
+      <button class="primary" id="reflyBtn">再飞一次</button>
     </div>
-    <div class="rail-wrap">
-      <input id="rail" type="range" min="0" max="1000" value="0" aria-label="折叠进度">
-      <div class="ticks" id="ticks">
-        <span>对折</span><span>锁鼻</span><span>再收角</span><span>合身</span><span>展翼</span>
+    <div id="toast"></div>
+    <section class="dock" id="dock">
+      <div class="styles" id="styles" role="group" aria-label="折法">
+        <span class="cap">折法</span>
+        <button data-recipe="dart" aria-pressed="true">经典飞镖</button>
+        <button data-recipe="glider" aria-pressed="false">宽翼滑翔机</button>
+        <button data-recipe="wide" aria-pressed="false">宽体飞镖</button>
       </div>
-    </div>
-    <div class="hint" id="hint">拖动滑杆逐折查看，或按「折成飞机」。</div>
-  </section>
+      <div class="row">
+        <button class="primary" id="foldBtn">折成飞机</button>
+        <label class="btn" id="uploadBtn" for="file">换一张照片</label>
+        <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button id="fitBtn" aria-pressed="false" title="照片在纸面上的填充方式">完整显示</button>
+      </div>
+      <div class="rail-wrap">
+        <input id="rail" type="range" min="0" max="1000" value="0" aria-label="折叠进度">
+        <div class="ticks" id="ticks">
+          <span>对折</span><span>锁鼻</span><span>再收角</span><span>合身</span><span>展翼</span>
+        </div>
+      </div>
+      <div class="hint" id="hint">拖动滑杆逐折查看，或按「折成飞机」。</div>
+    </section>
+  </div>
 </div>
-
-<div class="away" id="away">
-  <button id="retrieveBtn">取回纸飞机</button>
-  <button class="primary" id="reflyBtn">再飞一次</button>
-</div>
-
-<div id="toast"></div>
 
 <div id="loader">
   <div>正在布置书桌</div>

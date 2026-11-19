@@ -200,19 +200,6 @@ export function makePrintTexture(canvas) {
 }
 
 /**
- * 纸背的印花：同一张画布横向镜像。
- * 折好的飞机两面都是外侧，背面材质用的 UV 是从反方向看的；
- * 横向镜像之后，从背面看到的照片方向才是正的（否则文字全反）。
- */
-export function makePrintTextureBack(canvas) {
-  const tex = makePrintTexture(canvas);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.repeat.x = -1;
-  tex.offset.x = 1;
-  return tex;
-}
-
-/**
  * 纸纤维法线 + 粗糙度。带一点拉长的纤维走向，避免均匀噪声的塑料感。
  */
 export function makePaperFiber() {
