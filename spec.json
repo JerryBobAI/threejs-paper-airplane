@@ -1,0 +1,68 @@
+{
+  "name": "threejs-paper-airplane",
+  "title": "纸飞机 · Paper Airplane",
+  "space": "indoor desk in front of a tall window, afternoon; table top at y=0, window wall at z=-0.70",
+  "subject": "A5 photo print (0.148 x 0.210 m), printed side up, folded into a paper dart on the desk",
+  "time": "16:10, sun elevation 40 deg, warm back light through the window",
+  "weather": "clear, thin haze outside the window",
+  "scale": {
+    "unit": "m",
+    "paperW": 0.148,
+    "paperH": 0.210,
+    "paperThickness": 0.00012,
+    "tableTop": [1.2, 1.0],
+    "tableHeight": 0.75,
+    "anchor": "paper width 0.148 m; desk height 0.75 m"
+  },
+  "camera": {
+    "hFovDeg": 46,
+    "vFovDeg": 32,
+    "position": [0.30, 0.235, 0.47],
+    "target": [0.0, 0.02, -0.02],
+    "fStop": 2.8,
+    "focalLengthMm": 50,
+    "focusDistance": 0.58
+  },
+  "mood": "quiet, warm, dust in the light shaft",
+  "interaction": "fold progress slider, charge and launch, orbit the finished plane",
+  "light": {
+    "sunDirFrom": [-1.7, 1.75, -0.35],
+    "sunColor": [1.0, 0.93, 0.84],
+    "sunIntensity": 2.7,
+    "skyColor": [1.0, 0.95, 0.86],
+    "groundColor": [0.42, 0.30, 0.22],
+    "hemiIntensity": 0.55,
+    "envIntensity": 0.55
+  },
+  "window": {
+    "wallX": -0.62,
+    "opening": { "y": [0.28, 1.08], "z": [-0.45, 0.25] }
+  },
+  "paper": {
+    "stages": ["corner", "nose", "corner2", "half", "wing"],
+    "stageBounds": [0.0, 0.22, 0.40, 0.62, 0.80, 1.0],
+    "creaseRadius": 0.0018,
+    "layerGap": 0.00006,
+    "wingCreaseX": -0.028,
+    "wingOpenRad": 0.35,
+    "autoFoldSeconds": 8.8
+  },
+  "post": {
+    "exposure": 1.0,
+    "bloomThreshold": 0.9,
+    "bloomStrength": 0.28,
+    "dofMaxPx": 7.0,
+    "grain": 0.018,
+    "vignette": 0.18,
+    "ca": 0.0007,
+    "whiteBalance": [1.03, 1.0, 0.975],
+    "contrast": 1.05,
+    "saturation": 1.02
+  },
+  "palette": {
+    "paperBack": "#f1e9d8",
+    "printPaper": "#fbf7ec",
+    "wood": "#b6855a",
+    "wall": "#e8e0d2"
+  }
+}

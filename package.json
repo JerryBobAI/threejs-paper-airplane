@@ -1,0 +1,10 @@
+{
+  "name": "threejs-paper-airplane",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node serve.mjs",
+    "shot": "node tools/shot.mjs"
+  }
+}
