@@ -1,0 +1,622 @@
+// 程序化贴图：相纸印花、纤维法线/粗糙、折痕图、木纹、墙面、窗外、环境球、接触阴影
+import * as THREE from 'three';
+import { fbm, hash2, makeRng } from '../rng.js';
+
+const FONT_SERIF = 'Georgia, "Iowan Old Style", "Times New Roman", serif';
+
+function canvas2d(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  return { c, ctx };
+}
+
+function noiseTile(size, seed) {
+  const { c, ctx } = canvas2d(size, size);
+  const img = ctx.createImageData(size, size);
+  const rng = makeRng(seed);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 110 + rng.next() * 80;
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function drawContained(ctx, img, x, y, w, h, mode) {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = mode === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  if (mode !== 'cover') {
+    // 只留白边的话，折完之后露出的面几乎全是空白纸：先用同一张照片
+    // 铺满整块印区（模糊压暗）当底，再把完整照片清晰地叠在中间
+    const coverScale = Math.max(w / iw, h / ih);
+    if ('filter' in ctx) ctx.filter = 'blur(26px) saturate(0.9) brightness(0.9)';
+    ctx.drawImage(
+      img,
+      x + (w - iw * coverScale) / 2,
+      y + (h - ih * coverScale) / 2,
+      iw * coverScale,
+      ih * coverScale
+    );
+    if ('filter' in ctx) ctx.filter = 'none';
+  }
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
+function drawFallbackPhoto(ctx, x, y, w, h, seed = 7) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  const sky = ctx.createLinearGradient(x, y, x, y + h * 0.66);
+  sky.addColorStop(0, '#8fa9c0');
+  sky.addColorStop(0.45, '#c9c0ae');
+  sky.addColorStop(1, '#e8cba2');
+  ctx.fillStyle = sky;
+  ctx.fillRect(x, y, w, h);
+
+  // 低太阳
+  const sx = x + w * 0.68;
+  const sy = y + h * 0.42;
+  const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, w * 0.42);
+  glow.addColorStop(0, 'rgba(255,244,214,0.95)');
+  glow.addColorStop(0.18, 'rgba(255,220,160,0.55)');
+  glow.addColorStop(1, 'rgba(255,210,150,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x, y, w, h);
+
+  // 远山两层
+  const ridge = (base, amp, color, phase) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    for (let i = 0; i <= 90; i++) {
+      const t = i / 90;
+      const px = x + t * w;
+      const n = fbm(t * 3.1 + phase, phase * 1.7, 3, seed);
+      const py = y + h * base - (n - 0.5) * h * amp;
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  ridge(0.58, 0.20, 'rgba(120,126,120,0.78)', 1.3);
+  ridge(0.66, 0.13, 'rgba(86,96,88,0.9)', 4.1);
+
+  // 水面
+  const water = ctx.createLinearGradient(x, y + h * 0.7, x, y + h);
+  water.addColorStop(0, '#b9a488');
+  water.addColorStop(0.5, '#8e8272');
+  water.addColorStop(1, '#5d6159');
+  ctx.fillStyle = water;
+  ctx.fillRect(x, y + h * 0.7, w, h * 0.3);
+
+  // 水面反光条
+  ctx.globalAlpha = 0.5;
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26;
+    const wy = y + h * (0.72 + t * 0.26);
+    const wx = sx - w * (0.04 + t * 0.12) + (hash2(i, 3, seed) - 0.5) * w * 0.1;
+    ctx.fillStyle = `rgba(255,226,180,${0.35 * (1 - t)})`;
+    ctx.fillRect(wx, wy, w * (0.05 + hash2(i, 9, seed) * 0.16), Math.max(1, h * 0.004));
+  }
+  ctx.globalAlpha = 1;
+
+  // 前景芦苇剪影
+  ctx.strokeStyle = 'rgba(48,44,36,0.85)';
+  for (let i = 0; i < 22; i++) {
+    const rx = x + hash2(i, 11, seed) * w;
+    const rh = h * (0.12 + hash2(i, 12, seed) * 0.22);
+    ctx.lineWidth = 1.6 + hash2(i, 13, seed) * 2.4;
+    ctx.beginPath();
+    ctx.moveTo(rx, y + h);
+    ctx.quadraticCurveTo(rx + (hash2(i, 14, seed) - 0.5) * 30, y + h - rh * 0.6, rx + (hash2(i, 15, seed) - 0.5) * 55, y + h - rh);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 相纸印花：A5 相纸比例，照片区 + 底部留白 + 细边框
+ */
+export function makePrintCanvas(image, mode = 'contain', seed = 17) {
+  const W = 1024;
+  const H = 1448;
+  const { c, ctx } = canvas2d(W, H);
+
+  ctx.fillStyle = '#fbf7ec';
+  ctx.fillRect(0, 0, W, H);
+
+  const px = 46;
+  const py = 46;
+  const pw = W - px * 2;
+  const ph = 1218;
+
+  if (image) {
+    drawContained(ctx, image, px, py, pw, ph, mode);
+  } else {
+    drawFallbackPhoto(ctx, px, py, pw, ph, seed);
+  }
+
+  // 相片外沿一条极细的压痕
+  ctx.strokeStyle = 'rgba(120,110,96,0.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+
+  // 底部文字
+  ctx.fillStyle = '#5f574b';
+  ctx.textAlign = 'center';
+  ctx.font = `26px ${FONT_SERIF}`;
+  ctx.fillText('A  M O M E N T ,  F O L D E D', W / 2, 1332);
+  ctx.fillStyle = 'rgba(110,100,86,0.72)';
+  ctx.font = `18px ${FONT_SERIF}`;
+  ctx.fillText('PAPER STUDY  ·  2026', W / 2, 1372);
+
+  // 印刷颗粒（叠加低透明度噪声）
+  const tile = noiseTile(256, 91);
+  const pat = ctx.createPattern(tile, 'repeat');
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.06;
+  ctx.fillStyle = pat;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // 纸面轻微暗角（印花本身的光照不均）
+  const vg = ctx.createRadialGradient(W / 2, H * 0.46, H * 0.18, W / 2, H * 0.5, H * 0.78);
+  vg.addColorStop(0, 'rgba(255,255,255,0)');
+  vg.addColorStop(1, 'rgba(120,104,82,0.14)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
+  return c;
+}
+
+export function makePrintTexture(canvas) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 纸纤维法线 + 粗糙度。带一点拉长的纤维走向，避免均匀噪声的塑料感。
+ */
+export function makePaperFiber() {
+  const S = 512;
+  const raw = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const broad = fbm(x / 96, y / 96, 4, 11);
+      const mid = fbm(x / 22, y / 22, 4, 23);
+      const fiber = fbm(x / 6, y / 190, 3, 37);
+      const fine = fbm(x / 3.2, y / 3.2, 2, 53);
+      raw[y * S + x] =
+        0.42 * broad + 0.28 * mid + 0.18 * fiber + 0.12 * fine;
+    }
+  }
+  // 3x3 模糊：value noise 的轴对齐格点会在斜视角下显成布纹网格，先糊掉格线
+  const height = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let acc = 0;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          acc += raw[((y + j + S) % S) * S + ((x + i + S) % S)];
+        }
+      }
+      height[y * S + x] = acc / 9;
+    }
+  }
+
+  const { c: nc, ctx: nctx } = canvas2d(S, S);
+  const nimg = nctx.createImageData(S, S);
+  const { c: rc, ctx: rctx } = canvas2d(S, S);
+  const rimg = rctx.createImageData(S, S);
+  const strength = 7;
+
+  const hAt = (x, y) => height[((y + S) % S) * S + ((x + S) % S)];
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const dx = (hAt(x - 1, y) - hAt(x + 1, y)) * strength;
+      const dy = (hAt(x, y - 1) - hAt(x, y + 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const nx = dx / len;
+      const ny = dy / len;
+      const nz = 1 / len;
+      nimg.data[i] = (nx * 0.5 + 0.5) * 255;
+      nimg.data[i + 1] = (ny * 0.5 + 0.5) * 255;
+      nimg.data[i + 2] = (nz * 0.5 + 0.5) * 255;
+      nimg.data[i + 3] = 255;
+
+      const h = height[y * S + x];
+      const r = Math.min(1, Math.max(0, 0.84 + (h - 0.5) * 0.12));
+      const v = r * 255;
+      rimg.data[i] = v;
+      rimg.data[i + 1] = v;
+      rimg.data[i + 2] = v;
+      rimg.data[i + 3] = 255;
+    }
+  }
+  nctx.putImageData(nimg, 0, 0);
+  rctx.putImageData(rimg, 0, 0);
+
+  const normalMap = new THREE.CanvasTexture(nc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  for (const t of [normalMap, roughnessMap]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(9, 12.6);
+    t.anisotropy = 4;
+  }
+  return { normalMap, roughnessMap };
+}
+
+/**
+ * 折痕图：UV 空间里的折线，画成柔和白线；附带 CPU 采样器（用于顶点压暗）。
+ */
+export function makeCreaseMap(paper) {
+  const W = 512;
+  const H = 1024;
+  const { c, ctx } = canvas2d(W, H);
+  const { W: pw, H: ph } = paper;
+  const u = (x) => (x / pw + 0.5) * W;
+  const v = (y) => (1 - y / ph) * H;
+  const hw = pw / 2;
+  const noseY = ph - hw;
+  const wingX = 0.028;
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#fff';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const lines = [
+    [[0, ph], [-hw, noseY]],
+    [[0, ph], [hw, noseY]],
+    [[-pw, noseY], [pw, noseY]],
+    [[0, noseY], [-hw, ph - pw]],
+    [[0, noseY], [hw, ph - pw]],
+    [[0, -0.1], [0, ph + 0.1]],
+    [[-wingX, -0.1], [-wingX, ph + 0.1]],
+    [[wingX, -0.1], [wingX, ph + 0.1]],
+  ];
+
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(4px)';
+  for (const [a, b] of lines) {
+    ctx.lineWidth = 9;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(u(a[0]), v(a[1]));
+    ctx.lineTo(u(b[0]), v(b[1]));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  for (const [a, b] of lines) {
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(u(a[0]), v(a[1]));
+    ctx.lineTo(u(b[0]), v(b[1]));
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+
+  const data = ctx.getImageData(0, 0, W, H).data;
+  const sample = (px, py) => {
+    const x = Math.min(W - 1, Math.max(0, px | 0));
+    const y = Math.min(H - 1, Math.max(0, py | 0));
+    return data[(y * W + x) * 4] / 255;
+  };
+  const at = (uu, vv) => {
+    const px = uu * (W - 1);
+    const py = (1 - vv) * (H - 1);
+    const x = Math.round(px);
+    const y = Math.round(py);
+    let m = 0;
+    for (let oy = -2; oy <= 2; oy++) {
+      for (let ox = -2; ox <= 2; ox++) {
+        const s = sample(x + ox, y + oy);
+        if (s > m) m = s;
+      }
+    }
+    return m;
+  };
+
+  return { texture: tex, at };
+}
+
+/**
+ * 木桌面：板缝 + 纹理 + 结疤，同时输出颜色与粗糙度。
+ */
+export function makeWoodTextures() {
+  const W = 1024;
+  const H = 512;
+  const { c: cc, ctx: cctx } = canvas2d(W, H);
+  const { c: rc, ctx: rctx } = canvas2d(W, H);
+  const cimg = cctx.createImageData(W, H);
+  const rimg = rctx.createImageData(W, H);
+  const plankH = H / 6;
+  const rng = makeRng(4409);
+  const plankHue = Array.from({ length: 6 }, () => rng.range(-12, 12));
+  const knot = { x: W * 0.31, y: H * 0.62, r: 26 };
+
+  for (let y = 0; y < H; y++) {
+    const pi = Math.min(5, Math.floor(y / plankH));
+    const local = (y - pi * plankH) / plankH;
+    const seam = Math.min(local, 1 - local) < 0.012 ? 1 : 0;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const warp = fbm(x / 260, y / 14 + pi * 7.2, 3, 5) - 0.5;
+      const grain = fbm(x / 42 + warp * 1.7, y / 5.5 + pi * 3.1, 4, 9);
+      const broad = fbm(x / 340, y / 150, 3, 15);
+      let r = 190 + broad * 24 + grain * 26 + plankHue[pi];
+      let g = 151 + broad * 18 + grain * 20 + plankHue[pi] * 0.8;
+      let b = 110 + broad * 13 + grain * 14 + plankHue[pi] * 0.6;
+
+      const kd = Math.hypot((x - knot.x) * 1.0, (y - knot.y) * 2.3);
+      if (kd < knot.r) {
+        const t = 1 - kd / knot.r;
+        r = r * (1 - t * 0.5) + 74 * t * 0.5;
+        g = g * (1 - t * 0.5) + 50 * t * 0.5;
+        b = b * (1 - t * 0.5) + 32 * t * 0.5;
+      }
+
+      if (seam) {
+        r *= 0.74;
+        g *= 0.7;
+        b *= 0.68;
+      }
+
+      cimg.data[i] = Math.min(255, r);
+      cimg.data[i + 1] = Math.min(255, g);
+      cimg.data[i + 2] = Math.min(255, b);
+      cimg.data[i + 3] = 255;
+
+      const rough = Math.min(1, Math.max(0, 0.52 + (1 - grain) * 0.2 + seam * 0.28 - broad * 0.08));
+      const rv = rough * 255;
+      rimg.data[i] = rv;
+      rimg.data[i + 1] = rv;
+      rimg.data[i + 2] = rv;
+      rimg.data[i + 3] = 255;
+    }
+  }
+  cctx.putImageData(cimg, 0, 0);
+  rctx.putImageData(rimg, 0, 0);
+
+  const map = new THREE.CanvasTexture(cc);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1.6, 1.6);
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(1.6, 1.6);
+
+  return { map, roughnessMap };
+}
+
+export function makePlasterTexture() {
+  const S = 512;
+  const { c, ctx } = canvas2d(S, S);
+  const img = ctx.createImageData(S, S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const n = fbm(x / 55, y / 55, 4, 71) * 0.7 + fbm(x / 11, y / 11, 3, 83) * 0.3;
+      const v = 226 + (n - 0.5) * 22;
+      img.data[i] = v;
+      img.data[i + 1] = v - 5;
+      img.data[i + 2] = v - 14;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+/**
+ * 窗外：逆光的树冠层。窗台压得很低，画面里只露一条窄带，
+ * 所以内容按「中下部全是树冠、顶部才是天光」来画，
+ * 任何高度截出来都读得出是院子里的树。
+ */
+export function makeOutsideTexture() {
+  const W = 1024;
+  const H = 1024;
+  const { c, ctx } = canvas2d(W, H);
+  const rng = makeRng(991);
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#fdf6e2');
+  sky.addColorStop(0.26, '#f3ecd2');
+  sky.addColorStop(0.5, '#d9ddbd');
+  sky.addColorStop(1, '#8fa173');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // 阳光穿过树隙的过曝团
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(60px)';
+  for (let i = 0; i < 6; i++) {
+    const x = rng.range(W * 0.15, W * 0.85);
+    const y = rng.range(-40, H * 0.34);
+    const r = rng.range(150, 380);
+    const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(255,252,236,0.85)');
+    grd.addColorStop(1, 'rgba(255,250,230,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 三层树冠：远层偏灰绿、中层饱和、近层压暗，叠出景深
+  // 团块按世界尺度定：窗外平面 3m 宽，40px ≈ 12cm，正好是一丛叶子
+  const layers = [
+    { n: 220, blur: 6, base: [138, 150, 108], y0: 0.18, y1: 0.9, r: [30, 76], a: [0.2, 0.36] },
+    { n: 260, blur: 4, base: [92, 118, 66], y0: 0.3, y1: 1.0, r: [20, 56], a: [0.3, 0.55] },
+    { n: 200, blur: 2.5, base: [34, 54, 32], y0: 0.48, y1: 1.12, r: [14, 42], a: [0.35, 0.6] },
+  ];
+  for (const L of layers) {
+    ctx.save();
+    if ('filter' in ctx) ctx.filter = `blur(${L.blur}px)`;
+    for (let i = 0; i < L.n; i++) {
+      const x = rng.range(-60, W + 60);
+      const y = rng.range(H * L.y0, H * L.y1);
+      const r = rng.range(L.r[0], L.r[1]);
+      // 上缘被阳光打到，偏黄绿；下缘压暗
+      const warm = Math.max(0, 1 - (y - H * L.y0) / (H * 0.5)) * 0.55;
+      const rr = Math.round(L.base[0] + warm * 68);
+      const gg = Math.round(L.base[1] + warm * 52);
+      const bb = Math.round(L.base[2] + warm * 24);
+      ctx.fillStyle = `rgba(${rr},${gg},${bb},${rng.range(L.a[0], L.a[1]).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * rng.range(0.8, 1.35), r * rng.range(0.7, 1.1), rng.range(0, Math.PI), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 树隙漏下的天光：让树冠不是一整片绿
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(10px)';
+  for (let i = 0; i < 14; i++) {
+    const x = rng.range(W * 0.05, W * 0.95);
+    const y = rng.range(H * 0.34, H * 0.78);
+    const r = rng.range(22, 62);
+    const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, `rgba(250,250,228,${rng.range(0.5, 0.8).toFixed(2)})`);
+    grd.addColorStop(1, 'rgba(250,250,228,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 树干：近层虚化的竖线
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(2px)';
+  for (let i = 0; i < 16; i++) {
+    const x = rng.range(W * 0.02, W * 0.98);
+    const w = rng.range(3, 9);
+    ctx.fillStyle = `rgba(46,42,34,${rng.range(0.2, 0.38).toFixed(2)})`;
+    ctx.fillRect(x, H * rng.range(0.46, 0.72), w, H * 0.55);
+  }
+  ctx.restore();
+
+  // 最后整体虚化一遍：叶片团块的圆形轮廓太规整，糊掉才像散景
+  const { c: soft, ctx: sctx } = canvas2d(W, H);
+  if ('filter' in sctx) sctx.filter = 'blur(9px)';
+  sctx.drawImage(c, -4, -4, W + 8, H + 8);
+
+  const tex = new THREE.CanvasTexture(soft);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function makeEnvTexture() {
+  const W = 1024;
+  const H = 512;
+  const { c, ctx } = canvas2d(W, H);
+  const img = ctx.createImageData(W, H);
+
+  // 房间基调：上方暖白、地平线偏奶油、下方深木色
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1);
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      let r;
+      let g;
+      let b;
+      if (v < 0.5) {
+        const t = v / 0.5;
+        r = 250 - 26 * t;
+        g = 240 - 34 * t;
+        b = 222 - 42 * t;
+      } else {
+        const t = (v - 0.5) / 0.5;
+        r = 224 - 128 * t;
+        g = 206 - 118 * t;
+        b = 180 - 108 * t;
+      }
+      img.data[i] = r;
+      img.data[i + 1] = g;
+      img.data[i + 2] = b;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // 窗口方向（-x 对应 u≈0/1）的强暖光，以及侧墙的绿色反射
+  const warm = ctx.createLinearGradient(0, 0, W * 0.3, H);
+  warm.addColorStop(0, 'rgba(255,246,224,0.95)');
+  warm.addColorStop(1, 'rgba(255,236,198,0)');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, W * 0.32, H);
+
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(38px)';
+  const win = ctx.createRadialGradient(W * 0.02, H * 0.42, 10, W * 0.02, H * 0.42, W * 0.26);
+  win.addColorStop(0, 'rgba(255,252,240,1)');
+  win.addColorStop(1, 'rgba(255,246,220,0)');
+  ctx.fillStyle = win;
+  ctx.fillRect(0, 0, W * 0.42, H);
+
+  const green = ctx.createRadialGradient(W * 0.16, H * 0.58, 8, W * 0.16, H * 0.58, W * 0.2);
+  green.addColorStop(0, 'rgba(150,176,112,0.5)');
+  green.addColorStop(1, 'rgba(150,176,112,0)');
+  ctx.fillStyle = green;
+  ctx.fillRect(0, 0, W * 0.4, H);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function makeContactShadow() {
+  const S = 256;
+  const { c, ctx } = canvas2d(S, S);
+  const g = ctx.createRadialGradient(S / 2, S / 2, 4, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(0,0,0,0.52)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.26)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  return new THREE.CanvasTexture(c);
+}

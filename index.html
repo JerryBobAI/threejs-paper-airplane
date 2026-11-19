@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>纸飞机 · Paper Airplane</title>
+<meta name="theme-color" content="#e8dcc6">
+<style>
+  :root {
+    --ink: #2b251e;
+    --ink-soft: rgba(43, 37, 30, 0.62);
+    --ink-faint: rgba(43, 37, 30, 0.32);
+    --paper: #f8f2e4;
+    --paper-strong: #fdf9ef;
+    --line: rgba(58, 48, 36, 0.18);
+    --accent: #b0703c;
+    --shadow: 0 18px 46px rgba(52, 38, 22, 0.18), 0 2px 8px rgba(52, 38, 22, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #d9cbb4;
+    color: var(--ink);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  body {
+    overflow: hidden;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  #ui {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 26px clamp(18px, 3.4vw, 46px) 22px;
+  }
+
+  #ui > * { pointer-events: none; }
+
+  .masthead {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    max-width: 420px;
+    text-shadow: 0 1px 12px rgba(250, 244, 232, 0.55);
+  }
+
+  .masthead .rule {
+    width: 34px;
+    height: 1px;
+    margin-top: 13px;
+    background: var(--ink-faint);
+    flex: none;
+  }
+
+  h1 {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", "Songti SC", serif;
+    font-weight: 400;
+    font-size: clamp(19px, 2.1vw, 26px);
+    letter-spacing: 0.14em;
+  }
+
+  h1 span {
+    display: block;
+    margin-top: 6px;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.36em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+
+  .masthead p {
+    margin: 10px 0 0;
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--ink-soft);
+    letter-spacing: 0.05em;
+  }
+
+  .dock {
+    pointer-events: auto;
+    align-self: center;
+    width: min(560px, 92vw);
+    padding: 16px 20px 14px;
+    border: 1px solid rgba(255, 251, 240, 0.65);
+    border-radius: 18px;
+    background: rgba(252, 247, 236, 0.72);
+    backdrop-filter: blur(18px) saturate(1.1);
+    -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    box-shadow: var(--shadow);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .dock.hidden {
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  button, .btn {
+    pointer-events: auto;
+    appearance: none;
+    border: 1px solid var(--line);
+    background: rgba(255, 252, 245, 0.72);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    padding: 9px 15px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.12s ease, opacity 0.2s ease;
+    white-space: nowrap;
+  }
+
+  button:hover, .btn:hover { background: rgba(255, 253, 247, 0.96); border-color: rgba(58, 48, 36, 0.3); }
+  button:active, .btn:active { transform: translateY(1px); }
+  button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  button.primary {
+    background: var(--ink);
+    color: var(--paper-strong);
+    border-color: var(--ink);
+  }
+
+  button.primary:hover { background: #3a3229; border-color: #3a3229; }
+
+  button[aria-pressed="true"] {
+    background: rgba(176, 112, 60, 0.14);
+    border-color: rgba(176, 112, 60, 0.45);
+  }
+
+  button:disabled, .btn.disabled {
+    opacity: 0.38;
+    pointer-events: none;
+  }
+
+  .rail-wrap {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  input[type="range"] {
+    pointer-events: auto;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--ink) var(--fill, 0%), rgba(58, 48, 36, 0.18) var(--fill, 0%));
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    background: rgba(58, 48, 36, 0.18);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 2px;
+    background: var(--ink);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    margin-top: -5.5px;
+    border-radius: 50%;
+    background: var(--paper-strong);
+    border: 1px solid var(--ink);
+    box-shadow: 0 1px 4px rgba(40, 30, 18, 0.25);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--paper-strong);
+    border: 1px solid var(--ink);
+  }
+
+  .ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--ink-faint);
+    padding: 0 2px;
+  }
+
+  .ticks span.on { color: var(--ink-soft); }
+
+  .hint {
+    margin-top: 12px;
+    min-height: 16px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+  }
+
+  .charge {
+    position: fixed;
+    left: 50%;
+    bottom: 178px;
+    transform: translateX(-50%);
+    width: min(320px, 70vw);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    pointer-events: none;
+  }
+
+  .charge.show { opacity: 1; }
+
+  .charge .label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    color: var(--ink-soft);
+    margin-bottom: 7px;
+    text-transform: uppercase;
+  }
+
+  .charge .track {
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(58, 48, 36, 0.16);
+    overflow: hidden;
+  }
+
+  .charge .fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #c9975f, #8f4f27);
+    transition: width 0.05s linear;
+  }
+
+  .away {
+    pointer-events: auto;
+    position: fixed;
+    left: 50%;
+    bottom: 190px;
+    transform: translateX(-50%) translateY(8px);
+    display: flex;
+    gap: 10px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  .away.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    transform: translateX(-50%) translateY(6px);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(43, 37, 30, 0.82);
+    color: var(--paper-strong);
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    max-width: 80vw;
+    text-align: center;
+  }
+
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #loader {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    background: #e8dcc6;
+    color: var(--ink-soft);
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    transition: opacity 0.6s ease;
+    z-index: 10;
+  }
+
+  #loader.done { opacity: 0; pointer-events: none; }
+
+  #loader .bar {
+    width: 132px;
+    height: 1px;
+    background: rgba(58, 48, 36, 0.18);
+    overflow: hidden;
+  }
+
+  #loader .bar i {
+    display: block;
+    width: 40%;
+    height: 100%;
+    background: var(--ink-soft);
+    animation: slide 1.3s ease-in-out infinite;
+  }
+
+  @keyframes slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(340%); }
+  }
+
+  @media (max-width: 720px) {
+    #ui { padding: 18px 14px 16px; }
+    .masthead p { display: none; }
+    .masthead .rule { display: none; }
+    .dock { width: 94vw; padding: 13px 14px 12px; border-radius: 16px; }
+    button, .btn { padding: 8px 12px; font-size: 11.5px; }
+    .charge { bottom: 214px; }
+    .away { bottom: 212px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="ui">
+  <header class="masthead">
+    <div class="rule"></div>
+    <div>
+      <h1>纸飞机<span>Paper Airplane</span></h1>
+      <p>一张照片折成一架纸飞机。<br>午后，窗边，纸上的一次远行。</p>
+    </div>
+  </header>
+
+  <section class="dock" id="dock">
+    <div class="row">
+      <button class="primary" id="foldBtn">折成飞机</button>
+      <label class="btn" id="uploadBtn" for="file">换一张照片</label>
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <button id="fitBtn" aria-pressed="false" title="照片在纸面上的填充方式">完整显示</button>
+    </div>
+    <div class="rail-wrap">
+      <input id="rail" type="range" min="0" max="1000" value="0" aria-label="折叠进度">
+      <div class="ticks" id="ticks">
+        <span>对折</span><span>锁鼻</span><span>再收角</span><span>合身</span><span>展翼</span>
+      </div>
+    </div>
+    <div class="hint" id="hint">拖动滑杆逐折查看，或按「折成飞机」。</div>
+  </section>
+</div>
+
+<div class="charge" id="charge">
+  <div class="label"><span>Pull back</span><span id="chargePct">0%</span></div>
+  <div class="track"><span class="fill" id="chargeFill"></span></div>
+</div>
+
+<div class="away" id="away">
+  <button id="retrieveBtn">取回纸飞机</button>
+  <button class="primary" id="reflyBtn">再飞一次</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="loader">
+  <div>正在布置书桌</div>
+  <div class="bar"><i></i></div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
