@@ -240,42 +240,25 @@
     color: var(--ink-soft);
   }
 
-  .charge {
-    position: fixed;
-    left: 50%;
-    bottom: 178px;
-    transform: translateX(-50%);
-    width: min(320px, 70vw);
-    opacity: 0;
-    transition: opacity 0.18s ease;
-    pointer-events: none;
-  }
-
-  .charge.show { opacity: 1; }
-
-  .charge .label {
+  .styles {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 11px;
+  }
+
+  .styles .cap {
     font-size: 10px;
-    letter-spacing: 0.24em;
-    color: var(--ink-soft);
-    margin-bottom: 7px;
-    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+    margin-right: 2px;
   }
 
-  .charge .track {
-    height: 3px;
-    border-radius: 3px;
-    background: rgba(58, 48, 36, 0.16);
-    overflow: hidden;
-  }
-
-  .charge .fill {
-    display: block;
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #c9975f, #8f4f27);
-    transition: width 0.05s linear;
+  .styles button {
+    padding: 6px 11px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
   }
 
   .away {
@@ -362,7 +345,6 @@
     .masthead .rule { display: none; }
     .dock { width: 94vw; padding: 13px 14px 12px; border-radius: 16px; }
     button, .btn { padding: 8px 12px; font-size: 11.5px; }
-    .charge { bottom: 214px; }
     .away { bottom: 212px; }
     #toast { bottom: 232px; }
   }
@@ -388,6 +370,12 @@
   </header>
 
   <section class="dock" id="dock">
+    <div class="styles" id="styles" role="group" aria-label="折法">
+      <span class="cap">折法</span>
+      <button data-recipe="dart" aria-pressed="true">经典飞镖</button>
+      <button data-recipe="glider" aria-pressed="false">宽翼滑翔机</button>
+      <button data-recipe="wide" aria-pressed="false">宽体飞镖</button>
+    </div>
     <div class="row">
       <button class="primary" id="foldBtn">折成飞机</button>
       <label class="btn" id="uploadBtn" for="file">换一张照片</label>
@@ -402,11 +390,6 @@
     </div>
     <div class="hint" id="hint">拖动滑杆逐折查看，或按「折成飞机」。</div>
   </section>
-</div>
-
-<div class="charge" id="charge">
-  <div class="label"><span>Pull back</span><span id="chargePct">0%</span></div>
-  <div class="track"><span class="fill" id="chargeFill"></span></div>
 </div>
 
 <div class="away" id="away">

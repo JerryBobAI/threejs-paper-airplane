@@ -1,7 +1,7 @@
-// 轻量 UI：进度轨、上传、蓄力条、状态文案
-const STAGE_TICKS = [0.22, 0.4, 0.62, 0.8, 1.0];
+// 轻量 UI：折法选择、进度轨、上传、状态文案
+import { RECIPES } from './paper/engine.js';
 
-export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly }) {
+export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe }) {
   const $ = (id) => document.getElementById(id);
   const dock = $('dock');
   const foldBtn = $('foldBtn');
@@ -10,11 +10,8 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   const fitBtn = $('fitBtn');
   const rail = $('rail');
   const hints = $('hint');
-  const tickEls = [...document.querySelectorAll('#ticks span')];
-  const charge = $('charge');
-  const chargeFill = $('chargeFill');
-  const chargePct = $('chargePct');
-  const chargeLabel = charge.querySelector('.label span');
+  const ticksEl = $('ticks');
+  const recipeBtns = [...document.querySelectorAll('#styles button')];
   const away = $('away');
   const retrieveBtn = $('retrieveBtn');
   const reflyBtn = $('reflyBtn');
@@ -22,7 +19,8 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   const loader = $('loader');
 
   let state = 'photo';
-  let fit = 'contain';
+  let fit = 'cover';
+  let tickEls = [...ticksEl.querySelectorAll('span')];
   let toastTimer = 0;
   // 手机上「左键/右键/滚轮」这套说辞不成立，提示语换成手势版
   const touchFirst =
@@ -33,31 +31,56 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
     rail.style.setProperty('--fill', `${(p * 100).toFixed(2)}%`);
   };
 
+  const markTicks = (p) => {
+    const R = RECIPES[currentRecipe] || RECIPES.dart;
+    tickEls.forEach((el, i) => el.classList.toggle('on', p + 1e-6 >= (R.stages[i]?.end ?? 1)));
+  };
+
   const setProgress = (p) => {
     rail.value = String(Math.round(p * 1000));
     setRailFill(p);
-    tickEls.forEach((el, i) => el.classList.toggle('on', p + 1e-6 >= STAGE_TICKS[i]));
+    markTicks(p);
   };
 
-  const setCharge = (c, aim) => {
-    if (c <= 0.001) {
-      charge.classList.remove('show');
-      setRailFill(Number(rail.value) / 1000);
-    } else {
-      charge.classList.add('show');
-      chargeFill.style.width = `${Math.round(c * 100)}%`;
-      const dir = aim < -0.22 ? '← ' : aim > 0.22 ? '→ ' : '';
-      chargePct.textContent = `${dir}${Math.round(c * 100)}%`;
-      chargeLabel.textContent = c > 0.85 ? 'READY  ·  RELEASE' : 'PULL BACK';
+  let currentRecipe = 'dart';
+  const setRecipe = (id) => {
+    currentRecipe = id;
+    const R = RECIPES[id] || RECIPES.dart;
+    ticksEl.textContent = '';
+    for (const s of R.stages) {
+      const sp = document.createElement('span');
+      sp.textContent = s.label;
+      ticksEl.append(sp);
     }
+    tickEls = [...ticksEl.children];
+    recipeBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.recipe === id ? 'true' : 'false'));
+    const active = recipeBtns.find((b) => b.dataset.recipe === id);
+    if (active && R.desc) active.title = R.desc;
+    setProgress(Number(rail.value) / 1000);
+  };
+
+  const stateHints = (next) => {
+    const isPhoto = next === 'photo';
+    const isFolding = next === 'folding';
+    const isReady = next === 'ready';
+    const isFlying = next === 'flying';
+    const isAway = next === 'away';
+    if (isPhoto) hints.textContent = '选一种折法，拖滑杆逐折查看，或按「折成飞机」。';
+    else if (isFolding) hints.textContent = '沿着折痕，一点一点。';
+    else if (isReady)
+      hints.textContent = touchFirst
+        ? '点一下纸飞机放飞 · 单指拖拽环视 · 双指捏合缩放'
+        : '点一下纸飞机放飞 · 拖拽环视 · 滚轮缩放';
+    else if (isFlying) hints.textContent = '它飞出去了。';
+    else if (isAway) hints.textContent = '窗外的那一小点，是它。';
   };
 
   const setState = (next) => {
     state = next;
-    const isPhoto = state === 'photo';
     const isFolding = state === 'folding';
-    const isReady = state === 'ready';
     const isFlying = state === 'flying';
+    const isPhoto = state === 'photo';
+    const isReady = state === 'ready';
     const isAway = state === 'away';
 
     foldBtn.hidden = isFlying || isAway;
@@ -68,20 +91,14 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
     uploadBtn.classList.toggle('disabled', isFolding || isFlying);
     fitBtn.disabled = isFolding || isFlying;
     rail.disabled = isFlying;
+    recipeBtns.forEach((b) => {
+      b.disabled = isFolding || isFlying;
+    });
 
     away.classList.toggle('show', isAway);
     dock.classList.toggle('hidden', isFlying);
 
-    if (isPhoto) hints.textContent = '拖动滑杆逐折查看，或按「折成飞机」。';
-    else if (isFolding) hints.textContent = '沿着折痕，一点一点。';
-    else if (isReady)
-      hints.textContent = touchFirst
-        ? '拖拽蓄力，松手放飞 · 单指拖拽环视 · 双指捏合缩放'
-        : '左键拖拽蓄力，松手放飞 · 右键拖拽环视 · 滚轮缩放';
-    else if (isFlying) hints.textContent = '它飞出去了。';
-    else if (isAway) hints.textContent = '窗外的那一小点，是它。';
-
-    if (isAway) setCharge(0, 0);
+    stateHints(next);
   };
 
   const toast = (msg, ms = 2200) => {
@@ -107,9 +124,13 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   rail.addEventListener('input', () => {
     const p = Number(rail.value) / 1000;
     setRailFill(p);
-    tickEls.forEach((el, i) => el.classList.toggle('on', p + 1e-6 >= STAGE_TICKS[i]));
+    markTicks(p);
     onSeek(p);
   });
+
+  for (const b of recipeBtns) {
+    b.addEventListener('click', () => onRecipe?.(b.dataset.recipe));
+  }
 
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
@@ -129,7 +150,7 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   return {
     setState,
     setProgress,
-    setCharge,
+    setRecipe,
     toast,
     setFit,
     ready,

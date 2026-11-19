@@ -192,7 +192,7 @@ async function main() {
   // 再飞一次：ready → launch → away → refly
   await evaluate('__page.setProgress(1)');
   await sleep(200);
-  await evaluate('__page.launch(0.9, 0)');
+  await evaluate('__page.launch()');
   const away = await waitState('away', 10000);
   log.push(`away ${away}`);
   await click('#reflyBtn');
@@ -245,32 +245,31 @@ async function main() {
   const dist1 = await evaluate('__page.rig.targetDist');
   log.push(`B pinch targetDist ${dist0.toFixed(3)} → ${dist1.toFixed(3)}`);
 
-  // 单指拖 → 环视（需要非 ready 态；ready 下单指是蓄力）
-  await evaluate('__page.setProgress(0.35)');
-  await sleep(250);
+  // 单指拖空白处 → 环视，ready 态拖拽不能误放飞
+  const planePt = JSON.parse(await evaluate(`(() => {
+    const s = __page.planeScreen();
+    const cands = [[s.x, s.y], [s.x, s.y - 50], [s.x + 40, s.y + 20], [s.x - 40, s.y + 20]];
+    for (const [x, y] of cands) if (__page.hitPlane(x, y)) return JSON.stringify({ x, y });
+    return JSON.stringify({ x: s.x, y: s.y, miss: true });
+  })()`));
+  log.push(`B plane point ${JSON.stringify(planePt)}`);
+
   const yaw0 = await evaluate('__page.rig.targetYaw');
-  await touch('touchStart', [{ x: 120, y: 300, id: 1 }]);
+  await touch('touchStart', [{ x: 60, y: 300, id: 1 }]);
   for (let i = 1; i <= 6; i++) {
-    await touch('touchMove', [{ x: 120 + i * 14, y: 300 - i * 6, id: 1 }]);
+    await touch('touchMove', [{ x: 60 + i * 14, y: 300 - i * 6, id: 1 }]);
     await sleep(24);
   }
   await touch('touchEnd', []);
-  await sleep(200);
-  log.push(`B orbit yawΔ=${(await evaluate('__page.rig.targetYaw') - yaw0).toFixed(4)} state=${await evaluate('__page.state')}`);
-
-  // 单指拖蓄力（途中读值）→ 松手放飞
-  await evaluate('__page.setProgress(1)');
   await sleep(250);
-  await touch('touchStart', [{ x: 160, y: 420, id: 3 }]);
-  for (let i = 1; i <= 10; i++) {
-    await touch('touchMove', [{ x: 160 + i * 13, y: 420, id: 3 }]);
-    await sleep(30);
-  }
-  log.push(`B charge mid-drag ${await evaluate('JSON.stringify({c:+__page.charge.toFixed(2),shown:document.getElementById("charge").classList.contains("show"),pct:document.getElementById("chargePct").textContent})')}`);
-  await shot('shots/qa2-mobile-charge.png');
+  log.push(`B orbit yawΔ=${(await evaluate('__page.rig.targetYaw') - yaw0).toFixed(4)} state=${await evaluate('__page.state')} (期望 ready)`);
+
+  // 轻点飞机 → 放飞
+  await touch('touchStart', [{ x: planePt.x, y: planePt.y, id: 3 }]);
+  await sleep(60);
   await touch('touchEnd', []);
-  await sleep(200);
-  log.push(`B released → state=${await evaluate('__page.state')}`);
+  await sleep(250);
+  log.push(`B tap plane → state=${await evaluate('__page.state')}`);
   await shot('shots/qa2-mobile-fly.png');
   log.push(`B away=${await waitState('away', 10000)}`);
 

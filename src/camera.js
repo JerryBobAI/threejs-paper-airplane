@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+const smooth01 = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 export class CameraRig {
   constructor(spec) {
@@ -33,6 +37,14 @@ export class CameraRig {
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
     this._tmp = new THREE.Vector3();
+    this._awayPos = new THREE.Vector3(0.42, 0.44, 0.77);
+    this._awayLook = new THREE.Vector3(-0.10, 0.22, -0.55);
+    this._followPos = new THREE.Vector3();
+    this._followLook = new THREE.Vector3();
+    this._flightCamStart = new THREE.Vector3();
+    this._flying = false;
+    // 成品机位参数按折法切换（见 engine.js 的 RECIPES[id].ready）
+    this.ready = { dist: 0.46, pitch: -0.06, yaw: 0.5, lookX: -0.035 };
 
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
@@ -53,21 +65,31 @@ export class CameraRig {
     this.targetDist = this.baseDist;
   }
 
+  // 换折法时切成品机位。只改叠加量，用户的轨道参数原样保留。
+  setReadyProfile(p) {
+    if (!p) return;
+    this.ready = { ...this.ready, ...p };
+  }
+
   update(dt, state) {
-    const { planePos, flightActive, charge, mode } = state;
+    const { planePos, flightActive, flightU = 0, mode } = state;
     const k = 1 - Math.exp(-9 * dt);
 
     this.yaw += (this.targetYaw - this.yaw) * k;
     this.pitch += (this.targetPitch - this.pitch) * k;
     this.dist += (this.targetDist - this.dist) * k;
 
-    // 成品阶段自动推近并略转成 3/4 视角，给出「这是一架飞机」的读法；
+    // 成品阶段自动推近并偏到侧后方，给出一架飞机的读法；
     // 只叠在用户轨道之上，不覆盖 targetYaw/targetPitch/targetDist
     this.readyMix = damp(this.readyMix || 0, mode === 'ready' ? 1 : 0, 3.2, dt);
     const mix = this.readyMix;
-    const pitch = this.pitch + 0.09 * mix;
-    const yaw = this.yaw - 0.12 * mix;
-    const dist = this.dist * (1 - 0.26 * mix);
+    // 成品机位是「机身后左上方 3/4」：机头朝窗户（远处），龙骨对着镜头，
+    // 俯角略低于上反角，双翼的 V 和竖直的龙骨同时读得出来。
+    // 偏航约 +0.5 是绕机身轴线偏左，正后方会只剩两片翼面。
+    const pitch = this.pitch + this.ready.pitch * mix;
+    const yaw = this.yaw + this.ready.yaw * mix;
+    // 竖屏的成品机位要按 aspectFix 后退（见 resize）
+    const dist = this.dist * (1 - this.ready.dist * mix) * (1 + ((this.aspectFix || 1) - 1) * mix);
     const cosP = Math.cos(pitch);
     const orbitPos = this._tmp.set(
       Math.sin(yaw) * cosP,
@@ -75,23 +97,33 @@ export class CameraRig {
       Math.cos(yaw) * cosP
     ).multiplyScalar(dist).add(this.baseTarget);
 
-    // 蓄力时轻微后撤，给出手感上的“绷紧”
-    const pull = charge * 0.055;
-    orbitPos.addScaledVector(orbitPos.clone().sub(this.baseTarget).normalize(), pull);
-    orbitPos.y += charge * 0.018;
-
     this._desiredPos.copy(orbitPos);
+    // 略微下压视点，把飞机抬到画面上部，避开底部控制面板
     this._desiredLook.copy(this.baseTarget);
+    this._desiredLook.y -= 0.045 * mix;
+    // 成品的视觉重心偏在左翼一侧，视点往左让一点（负值），整架飞机才不会贴画面左缘
+    this._desiredLook.x += this.ready.lookX * mix;
 
     if (flightActive && planePos) {
-      // 后拉 + 抬高，把桌面和整扇窗一起框进画面；跟拍只留一点，
-      // 全跟会把镜头甩到窗外的绿墙前，桌面和纸飞机就都没了
-      this._desiredPos.set(0.42, 0.44, 0.77);
-      this._desiredLook.set(-0.10, 0.22, -0.55).lerp(planePos, 0.25);
+      // 跟拍：起步阶段镜头跟着飞机往前推一点、视线咬住它，
+      // 再慢慢后退抬高，把桌面和整扇窗一起框进来（全跟会甩到窗外绿墙前）
+      if (!this._flying) {
+        this._flying = true;
+        this._flightCamStart.copy(this.pos);
+      }
+      const e = smooth01(0.10, 0.85, flightU);
+      const follow = 1 - smooth01(0.15, 0.60, flightU);
+      this._followPos.copy(this._flightCamStart).lerp(planePos, 0.16 * follow);
+      this._desiredPos.copy(this._followPos).lerp(this._awayPos, e);
+      this._followLook.copy(this.baseTarget).lerp(planePos, 0.32 + 0.46 * follow);
+      this._desiredLook.copy(this._followLook).lerp(this._awayLook, e * 0.9);
     } else if (mode === 'away') {
       // 停在放飞机位上：窗外还看得见那一小点，退回桌面取景会把它藏掉
-      this._desiredPos.set(0.42, 0.44, 0.77);
-      this._desiredLook.set(-0.10, 0.22, -0.55);
+      this._flying = false;
+      this._desiredPos.copy(this._awayPos);
+      this._desiredLook.copy(this._awayLook);
+    } else {
+      this._flying = false;
     }
 
     const posLambda = flightActive ? 5.2 : 8.5;
@@ -112,5 +144,9 @@ export class CameraRig {
     const need = (2 * Math.atan(Math.tan((17 * Math.PI) / 180) / aspect) * 180) / Math.PI;
     this.camera.fov = Math.min(66, Math.max(this.baseFov, need));
     this.camera.updateProjectionMatrix();
+    // 成品机位是按 16:10 定的。竖屏的垂直视角虽然抬到 66°，水平视野仍比横屏窄一截，
+    // 同一距离下整机会撑出画幅：按两者水平半宽之比把成品机位等比后退
+    const hHalf = Math.tan((this.camera.fov * Math.PI) / 360) * aspect;
+    this.aspectFix = Math.min(1.9, Math.max(1, (Math.tan((17 * Math.PI) / 180) * 1.6) / hHalf));
   }
 }

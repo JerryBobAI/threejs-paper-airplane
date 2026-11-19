@@ -142,10 +142,12 @@ export function makePrintCanvas(image, mode = 'contain', seed = 17) {
   ctx.fillStyle = '#fbf7ec';
   ctx.fillRect(0, 0, W, H);
 
-  const px = 46;
-  const py = 46;
+  // 白边和标题带压到最小：折完之后纸面大片留白会变成机翼上一块白板，
+  // 整架飞机读起来像两张交叉的卡片；留一圈细边就够了
+  const px = 26;
+  const py = 26;
   const pw = W - px * 2;
-  const ph = 1218;
+  const ph = 1310;
 
   if (image) {
     drawContained(ctx, image, px, py, pw, ph, mode);
@@ -158,14 +160,14 @@ export function makePrintCanvas(image, mode = 'contain', seed = 17) {
   ctx.lineWidth = 2;
   ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
 
-  // 底部文字
+  // 底部文字（压在窄条里，不抢纸面）
   ctx.fillStyle = '#5f574b';
   ctx.textAlign = 'center';
-  ctx.font = `26px ${FONT_SERIF}`;
-  ctx.fillText('A  M O M E N T ,  F O L D E D', W / 2, 1332);
+  ctx.font = `22px ${FONT_SERIF}`;
+  ctx.fillText('A  M O M E N T ,  F O L D E D', W / 2, 1380);
   ctx.fillStyle = 'rgba(110,100,86,0.72)';
-  ctx.font = `18px ${FONT_SERIF}`;
-  ctx.fillText('PAPER STUDY  ·  2026', W / 2, 1372);
+  ctx.font = `16px ${FONT_SERIF}`;
+  ctx.fillText('PAPER STUDY  ·  2026', W / 2, 1416);
 
   // 印刷颗粒（叠加低透明度噪声）
   const tile = noiseTile(256, 91);
@@ -190,8 +192,23 @@ export function makePrintCanvas(image, mode = 'contain', seed = 17) {
 export function makePrintTexture(canvas) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  // 斜视翼面上的印花（尤其是底部那行字和照片边框）会碎成一串白点，
+  // 各向异性拉满才能压住
+  tex.anisotropy = 16;
   tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 纸背的印花：同一张画布横向镜像。
+ * 折好的飞机两面都是外侧，背面材质用的 UV 是从反方向看的；
+ * 横向镜像之后，从背面看到的照片方向才是正的（否则文字全反）。
+ */
+export function makePrintTextureBack(canvas) {
+  const tex = makePrintTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.repeat.x = -1;
+  tex.offset.x = 1;
   return tex;
 }
 
@@ -273,7 +290,7 @@ export function makePaperFiber() {
 /**
  * 折痕图：UV 空间里的折线，画成柔和白线；附带 CPU 采样器（用于顶点压暗）。
  */
-export function makeCreaseMap(paper) {
+export function makeCreaseMap(paper, wingX = 0.013) {
   const W = 512;
   const H = 1024;
   const { c, ctx } = canvas2d(W, H);
@@ -282,7 +299,6 @@ export function makeCreaseMap(paper) {
   const v = (y) => (1 - y / ph) * H;
   const hw = pw / 2;
   const noseY = ph - hw;
-  const wingX = 0.028;
 
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
