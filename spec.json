@@ -24,7 +24,7 @@
     "focusDistance": 0.58
   },
   "mood": "quiet, warm, dust in the light shaft",
-  "interaction": "fold progress slider, charge and launch, orbit the finished plane",
+  "interaction": "pick one of three classic fold recipes, fold progress slider, click the finished plane to launch, orbit around it",
   "light": {
     "sunDirFrom": [-1.7, 1.75, -0.35],
     "sunColor": [1.0, 0.93, 0.84],
@@ -39,12 +39,13 @@
     "opening": { "y": [0.28, 1.08], "z": [-0.45, 0.25] }
   },
   "paper": {
-    "stages": ["corner", "nose", "corner2", "half", "wing"],
-    "stageBounds": [0.0, 0.22, 0.40, 0.62, 0.80, 1.0],
+    "recipes": {
+      "dart": { "label": "经典飞镖", "wingCreaseX": -0.017, "dihedralRad": 0.46 },
+      "glider": { "label": "宽翼滑翔机", "wingCreaseX": -0.012, "dihedralRad": 0.34 },
+      "wide": { "label": "宽体飞镖", "wingCreaseX": -0.032, "dihedralRad": 0.52 }
+    },
     "creaseRadius": 0.0018,
     "layerGap": 0.00006,
-    "wingCreaseX": -0.028,
-    "wingOpenRad": 0.35,
     "autoFoldSeconds": 8.8
   },
   "post": {

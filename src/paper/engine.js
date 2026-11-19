@@ -7,23 +7,73 @@ import * as THREE from 'three';
 export const PAPER = {
   W: 0.148,
   H: 0.210,
-  THICK: 0.00012,   // 相纸厚度，供边缘芯条
+  THICK: 0.00025,   // 相纸厚度（0.25mm），供边缘芯条
   GAP: 0.00006,     // 叠层沿 +z 的间距
   CREASE_R: 0.0018, // 折痕圆角过渡带
   AUTO_SECONDS: 8.8,
-  STAGES: [
-    { key: 'corner', start: 0.00, end: 0.22 },
-    { key: 'nose', start: 0.22, end: 0.40 },
-    { key: 'corner2', start: 0.40, end: 0.62 },
-    { key: 'half', start: 0.62, end: 0.80 },
-    { key: 'wing', start: 0.80, end: 1.00 },
-  ],
 };
 
+// 三种经典折法。折的刀数、窗口、翼根线位置、上反角都不同：
+// 飞镖 = 五折尖头 + 大上反角；滑翔机 = 少一折、宽平翼；宽体 = 龙骨更宽的飞镖。
+export const RECIPES = {
+  dart: {
+    id: 'dart',
+    label: '经典飞镖',
+    desc: '尖头长身，上反角大，飞得最直',
+    stages: [
+      { key: 'corner', label: '对角', start: 0.00, end: 0.22 },
+      { key: 'nose', label: '锁鼻', start: 0.22, end: 0.40 },
+      { key: 'corner2', label: '再收角', start: 0.40, end: 0.62 },
+      { key: 'half', label: '合身', start: 0.62, end: 0.80 },
+      { key: 'wing', label: '展翼', start: 0.80, end: 1.00 },
+    ],
+    wingX: 0.017,
+    dihedral: 0.46,
+    flight: 1.0,
+    // 成品机位微调（相机只叠在用户轨道上，不动 target*）：
+    // 三种机型的机身高低、翼展宽窄差很多，同一个机位拍一遍总有一种读不出来。
+    // dist = 推近比例，pitch = 俯角偏移，yaw = 绕机身偏转角，lookX 让画面重心
+    ready: { dist: 0.46, pitch: -0.06, yaw: 0.5, lookX: -0.035 },
+  },
+  glider: {
+    id: 'glider',
+    label: '宽翼滑翔机',
+    desc: '少折一道，翼面宽而平，飞得慢',
+    stages: [
+      { key: 'corner', label: '对角', start: 0.00, end: 0.28 },
+      { key: 'nose', label: '锁鼻', start: 0.28, end: 0.50 },
+      { key: 'half', label: '合身', start: 0.50, end: 0.72 },
+      { key: 'wing', label: '展翼', start: 0.72, end: 1.00 },
+    ],
+    wingX: 0.012,
+    dihedral: 0.34,
+    flight: 1.18,
+    // 翼展最宽：退远一点，双翼的平展开才不贴画面边缘；视点再往左让，整机才会落到画面中部
+    ready: { dist: 0.34, pitch: -0.05, yaw: 0.46, lookX: -0.06 },
+  },
+  wide: {
+    id: 'wide',
+    label: '宽体飞镖',
+    desc: '龙骨宽、翼展窄，重心稳',
+    stages: [
+      { key: 'corner', label: '对角', start: 0.00, end: 0.22 },
+      { key: 'nose', label: '锁鼻', start: 0.22, end: 0.40 },
+      { key: 'corner2', label: '再收角', start: 0.40, end: 0.62 },
+      { key: 'half', label: '合身', start: 0.62, end: 0.80 },
+      { key: 'wing', label: '展翼', start: 0.80, end: 1.00 },
+    ],
+    wingX: 0.024,
+    dihedral: 0.44,
+    flight: 0.95,
+    // 机身比飞镖宽、翼展短：龙骨侧面是一整块 2.4cm 高的板，俯角一高就读成摊开的书，
+    // 视角压低一点、退远看整个机身
+    ready: { dist: 0.40, pitch: -0.10, yaw: 0.46, lookX: -0.07 },
+  },
+};
+
+export const DEFAULT_RECIPE = 'dart';
+
 const EPS = 1e-9;
-// 翼根线：离中线 13mm 的那条折痕，剩下的窄条就是机身龙骨
-const WING_X = 0.013;
-const WING_DIHEDRAL = 0.30;
 
 export const clamp01 = (n) => Math.min(1, Math.max(0, n));
 
@@ -50,10 +100,11 @@ function initialFaces() {
   return [{ verts }];
 }
 
-export function foldDefs() {
+export function foldDefs(recipe = RECIPES[DEFAULT_RECIPE]) {
   const { W, H } = PAPER;
   const hw = W / 2;
   const noseY = H - hw;
+  const wingX = recipe.wingX;
   return {
     cornerL: { a: v(0, H), b: v(-hw, noseY), side: -1 },
     cornerR: { a: v(0, H), b: v(hw, noseY), side: +1 },
@@ -61,7 +112,7 @@ export function foldDefs() {
     corner2L: { a: v(0, noseY), b: v(-hw, H - W), side: -1 },
     corner2R: { a: v(0, noseY), b: v(hw, H - W), side: +1 },
     half: { a: v(0, -0.1), b: v(0, H + 0.1), side: -1 },
-    wing: { a: v(-WING_X, -0.1), b: v(-WING_X, H + 0.1), side: +1 },
+    wing: { a: v(-wingX, -0.1), b: v(-wingX, H + 0.1), side: +1 },
   };
 }
 
@@ -215,51 +266,74 @@ function faceLevelMax(face) {
   return m;
 }
 
-export function buildSheet(progress) {
+function stageProgress(R, key, p) {
+  const s = R.stages.find((st) => st.key === key);
+  if (!s) return 0;
+  return ease((p - s.start) / (s.end - s.start));
+}
+
+// 展翼阶段：前 55% 把上层翼翻盖到龙骨上，后 45% 双翼一起张开并把整机立起来。
+// 立起来的滚转量由 main.js 用同一个值驱动，保证两处同步。
+export function wingOpen(R, p) {
+  const ws = R.stages.find((s) => s.key === 'wing');
+  if (!ws) return 0;
+  const span = ws.end - ws.start;
+  return ease((p - (ws.start + span * 0.55)) / (span * 0.45));
+}
+
+export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   const p = clamp01(progress);
-  const d = foldDefs();
+  const R = RECIPES[recipeId] || RECIPES[DEFAULT_RECIPE];
+  const d = foldDefs(R);
   let faces = initialFaces();
 
   // 每折一次的层偏移固定 +1。不能写 maxLevel+1：折痕带里的层号是小数，
   // 逐折取最大值会指数放大（实测跑到 28），层间缝隙被撑成毫米级。
   // 1. 两顶角折向中线
-  let t = ease((p - 0.0) / 0.22);
-  if (t > 0) {
-    faces = foldSheet(faces, d.cornerL, Math.PI * t, { levelShift: 1 });
-    faces = foldSheet(faces, d.cornerR, Math.PI * t, { levelShift: 1 });
+  const tCorner = stageProgress(R, 'corner', p);
+  if (tCorner > 0) {
+    faces = foldSheet(faces, d.cornerL, Math.PI * tCorner, { levelShift: 1 });
+    faces = foldSheet(faces, d.cornerR, Math.PI * tCorner, { levelShift: 1 });
   }
 
   // 2. 顶部三角向下折（锁鼻）
-  t = ease((p - 0.22) / 0.18);
-  if (t > 0) {
-    faces = foldSheet(faces, d.nose, Math.PI * t, { levelShift: 1 });
+  const tNose = stageProgress(R, 'nose', p);
+  if (tNose > 0) {
+    faces = foldSheet(faces, d.nose, Math.PI * tNose, { levelShift: 1 });
   }
 
-  // 3. 新顶角第二次折向中线
-  t = ease((p - 0.40) / 0.22);
-  if (t > 0) {
-    faces = foldSheet(faces, d.corner2L, Math.PI * t, { levelShift: 1 });
-    faces = foldSheet(faces, d.corner2R, Math.PI * t, { levelShift: 1 });
+  // 3. 新顶角第二次折向中线（滑翔机没有这一折）
+  const tCorner2 = stageProgress(R, 'corner2', p);
+  if (tCorner2 > 0) {
+    faces = foldSheet(faces, d.corner2L, Math.PI * tCorner2, { levelShift: 1 });
+    faces = foldSheet(faces, d.corner2R, Math.PI * tCorner2, { levelShift: 1 });
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
-  t = ease((p - 0.62) / 0.18);
-  if (t > 0) {
-    faces = foldSheet(faces, d.half, Math.PI * t, { levelShift: 1, tag: 'top' });
+  const tHalf = stageProgress(R, 'half', p);
+  if (tHalf > 0) {
+    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelShift: 1, tag: 'top' });
   }
 
-  // 5. 折翼：两片机翼都从龙骨两侧翻起来。
-  // 上层是折中线翻过来的那一半（照片朝下），要再翻越龙骨 π−θ 才回到照片朝上；
-  // 下层原地抬起 θ，两翼对称、龙骨夹在中间。
-  const fFold = ease((p - 0.80) / 0.12);
-  const open = ease((p - 0.92) / 0.08);
-  if (fFold > 0) {
-    const isTop = (face) => face.tag === 'top';
-    const isBottom = (face) => face.tag !== 'top';
-    const wingAngle = Math.PI * fFold - WING_DIHEDRAL * open;
-    faces = foldSheet(faces, d.wing, wingAngle, { levelShift: 1, select: isTop, tag: 'wingTop' });
-    if (open > 0) {
-      faces = foldSheet(faces, d.wing, WING_DIHEDRAL * open, { levelShift: 1, select: isBottom });
+  // 5. 展翼：翼根线与上反角随折法不同。
+  // 真飞镖的龙骨是竖直的：先把上层翼翻盖到龙骨上（π），再双翼一起往外张到
+  // 接近垂直于龙骨（π/2 ± 上反角），同时整机绕长轴滚 90° 立起来（见 main.js）。
+  // 两翼对称条件是同一 x 落点：cos(π/2−δ) = cos(3π/2+δ)。
+  const ws = R.stages.find((s) => s.key === 'wing');
+  if (ws) {
+    const span = ws.end - ws.start;
+    const fFold = ease((p - ws.start) / (span * 0.55));
+    const open = wingOpen(R, p);
+    if (fFold > 0) {
+      const isTop = (face) => face.tag === 'top';
+      // 不能只排除 top：上一步刚给上层翼打了 wingTop，否则它会被再转一次
+      const isBottom = (face) => face.tag !== 'top' && face.tag !== 'wingTop';
+      const topAngle = Math.PI * fFold + (Math.PI / 2 + R.dihedral) * open;
+      const bottomAngle = (Math.PI / 2 - R.dihedral) * open;
+      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isTop, tag: 'wingTop' });
+      if (bottomAngle > 0) {
+        faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isBottom });
+      }
     }
   }
 
@@ -306,7 +380,9 @@ export function buildPaperData(faces, creaseAt) {
     normal.push(n.x, n.y, n.z);
     const crease = creaseAt ? creaseAt(vt.uv.x, vt.uv.y) : 0;
     const ao = Math.min(1, Math.max(0.55, 1 - 0.032 * Math.min(vt.level, 12)));
-    const c = ao * (1 - 0.14 * crease);
+    // 折痕压暗：成品的两条长折痕是这个尺寸下唯一能读出「折过」的线索，
+    // 0.14 太淡，照片印花的明暗会把折痕完全吃掉
+    const c = ao * (1 - 0.3 * crease);
     color.push(c, c, c);
   };
 
@@ -321,30 +397,8 @@ export function buildPaperData(faces, creaseAt) {
       pushVert(face.verts[i + 1], n);
     }
 
-    const h = THICK * 0.5;
-    for (let i = 0; i < face.verts.length; i++) {
-      const va = face.verts[i];
-      const vb = face.verts[(i + 1) % face.verts.length];
-      if (!va.cut || !vb.cut) continue;
-      const key = edgeKey(va.p, vb.p);
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      const za = va.level * GAP;
-      const zb = vb.level * GAP;
-      const ox = n.x * h;
-      const oy = n.y * h;
-      const oz = n.z * h;
-      const p0 = [va.p.x + ox, va.p.y + oy - PAPER.H / 2, va.p.z + oz + za];
-      const p1 = [vb.p.x + ox, vb.p.y + oy - PAPER.H / 2, vb.p.z + oz + zb];
-      const p2 = [vb.p.x - ox, vb.p.y - oy - PAPER.H / 2, vb.p.z - oz + zb];
-      const p3 = [va.p.x - ox, va.p.y - oy - PAPER.H / 2, va.p.z - oz + za];
-      const quad = [p0, p1, p2, p0, p2, p3];
-      for (const p of quad) {
-        edgePosition.push(p[0], p[1], p[2]);
-        edgeNormal.push(n.x, n.y, n.z);
-      }
-    }
+    // 不做纸边芯条：0.25mm 的侧带在这个视距下不足 1px，只会沿边沿抖出一串
+    // 白点（像缝线），还可能在龙骨底边投出一条亮针。纸边留硬轮廓更像照片。
   }
 
   return {

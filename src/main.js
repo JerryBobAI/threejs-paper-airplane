@@ -1,9 +1,10 @@
 // 入口：探测 → 建场 → 折纸 → 交互 → 后期
 import * as THREE from 'three';
-import { buildSheet, PAPER, clamp01 } from './paper/engine.js';
+import { buildSheet, wingOpen, PAPER, RECIPES, DEFAULT_RECIPE, clamp01 } from './paper/engine.js';
 import {
   makePrintCanvas,
   makePrintTexture,
+  makePrintTextureBack,
   makePaperFiber,
   makeCreaseMap,
 } from './paper/texture.js';
@@ -80,39 +81,80 @@ async function init() {
   // ---- 纸张 ----
   const defaultImg = await loadImage('./assets/default-photo.jpg');
   let fitMode = 'cover';
-  let printTex = makePrintTexture(makePrintCanvas(defaultImg, fitMode, 17));
+  const printCanvas = makePrintCanvas(defaultImg, fitMode, 17);
+  let printTex = makePrintTexture(printCanvas);
+  let printTexBack = makePrintTextureBack(printCanvas);
   const fiber = makePaperFiber();
-  const crease = makeCreaseMap(PAPER);
-  const paper = new PaperMesh(printTex, fiber);
+
+  // 折法：三种经典机型，折痕图按各自的翼根线生成
+  let recipeId = RECIPES[params.get('style')] ? params.get('style') : DEFAULT_RECIPE;
+  rig.setReadyProfile(RECIPES[recipeId].ready);
+  const creaseMaps = new Map();
+  const creaseFor = (id) => {
+    if (!creaseMaps.has(id)) creaseMaps.set(id, makeCreaseMap(PAPER, RECIPES[id].wingX));
+    return creaseMaps.get(id);
+  };
+
+  const paper = new PaperMesh(printTex, printTexBack, fiber);
 
   const flightGroup = new THREE.Group();
   const paperGroup = new THREE.Group();
   paperGroup.rotation.x = -Math.PI / 2;
-  paperGroup.position.set(0, 0.002, 0);
+  paperGroup.position.set(0, 0.0008, 0);
   paperGroup.add(paper.group);
   flightGroup.add(paperGroup);
   scene.add(flightGroup);
 
   const flight = new Flight(flightGroup);
-  // 停放朝向：机头朝镜头偏左 40°，把机头与双翼的 V 形给到画面
-  const PARK_YAW = Math.PI - 0.7;
+  // 停放朝向：机头指向窗户（世界 -z），略微偏左，让双翼的 V 形在画面里展开
+  const PARK_YAW = 0.72;
 
   // ---- 状态 ----
   let progress = 0;
   let auto = false;
   let state = 'photo';
-  let charge = 0;
-  let aim = 0;
   let lastBuilt = -1;
   let readyFrames = 0;
   let readyMarked = false;
+
+  // 成品质心补偿：机头三角折回之后，整机重心落在纸面后方约 6cm，
+  // 不管它的话成品会整个偏到画面右后方，和桌面的接触阴影也对不上。
+  const _rotX = new THREE.Matrix4();
+  const _rotY = new THREE.Matrix4();
+  const _mat = new THREE.Matrix4();
+  function parkedShift(open) {
+    if (open < 1e-4) return [0, 0];
+    const pos = paper.geometry.getAttribute('position').array;
+    const n = paper.geometry.drawRange.count;
+    if (!n) return [0, 0];
+    // 纸→飞行组：paperGroup 绕 X 转 -90°，paper.group 绕 Y 转 roll
+    _rotX.makeRotationX(-Math.PI / 2);
+    _rotY.makeRotationY(paper.group.rotation.y);
+    _mat.multiplyMatrices(_rotX, _rotY);
+    // 用顶点质心而不是包围盒中心：停放时整机还要绕 Y 转 PARK_YAW，
+    // 包围盒中心转过去就不再是中心（实测偏 1.7cm），质心是线性变换，转多少都对得上
+    const e = _mat.elements;
+    let sx = 0; let sz = 0;
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3]; const y = pos[i * 3 + 1]; const z = pos[i * 3 + 2];
+      sx += e[0] * x + e[4] * y + e[8] * z;
+      sz += e[2] * x + e[6] * y + e[10] * z;
+    }
+    return [-(sx / n) * open, -(sz / n) * open];
+  }
 
   function applyProgress(force = false) {
     progress = clamp01(progress);
     if (!force && Math.abs(progress - lastBuilt) < 1e-4) return;
     lastBuilt = progress;
-    const faces = buildSheet(progress);
-    paper.update(faces, crease.at);
+    const faces = buildSheet(progress, recipeId);
+    paper.update(faces, creaseFor(recipeId).at);
+    // 展翼的同时整机绕长轴滚 90°：龙骨立起来，双翼水平展开
+    const open = wingOpen(RECIPES[recipeId], progress);
+    paper.group.rotation.y = (open * Math.PI) / 2;
+    const [sx, sz] = parkedShift(open);
+    paperGroup.position.x = sx;
+    paperGroup.position.z = sz;
     room.contactShadow.scale.setScalar(1 - 0.16 * progress);
     room.contactShadow.material.opacity = 0.55 - 0.14 * progress;
     ui.setProgress(progress);
@@ -132,7 +174,10 @@ async function init() {
     },
     onRetrieve: () => retrieve(),
     onRefly: () => refly(),
+    onRecipe: (id) => setRecipe(id),
   });
+  ui.setRecipe(recipeId);
+  window.__recipe = recipeId;
 
   // UI 内部的 fit 初值是 contain，这里对齐实际默认值，否则按钮文案与实际模式相反
   ui.setFit(fitMode);
@@ -170,11 +215,10 @@ async function init() {
     else setState('photo');
   }
 
-  function launch(c, a) {
+  function launch() {
     if (state !== 'ready' || flight.mode !== 'idle') return;
-    flight.start(c, a);
+    flight.start(RECIPES[recipeId].flight);
     setState('flying');
-    ui.setCharge(0, 0);
   }
 
   function retrieve() {
@@ -187,7 +231,18 @@ async function init() {
     if (state !== 'away') return;
     flight.reset();
     setState('ready');
-    launch(0.85, 0);
+    launch();
+  }
+
+  function setRecipe(id) {
+    if (!RECIPES[id] || id === recipeId) return;
+    if (state === 'flying') return;
+    recipeId = id;
+    ui.setRecipe(id);
+    rig.setReadyProfile(RECIPES[id].ready);
+    lastBuilt = -1;
+    applyProgress(true);
+    window.__recipe = id;
   }
 
   flight.onEnd(() => {
@@ -195,11 +250,16 @@ async function init() {
   });
 
   function rebuildPrint(img) {
-    const tex = makePrintTexture(makePrintCanvas(img, fitMode, 17));
-    paper.setPrintTexture(tex);
+    const canvas = makePrintCanvas(img, fitMode, 17);
+    const tex = makePrintTexture(canvas);
+    const texBack = makePrintTextureBack(canvas);
+    paper.setPrintTexture(tex, texBack);
     const old = printTex;
+    const oldBack = printTexBack;
     printTex = tex;
+    printTexBack = texBack;
     old?.dispose();
+    oldBack?.dispose();
   }
 
   async function handleUpload(file) {
@@ -219,26 +279,37 @@ async function init() {
       URL.revokeObjectURL(url);
       // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
       rebuildPrint(img);
+      // 飞机已经飞出窗外时，换照片要能看见：让它回到桌面上，用新照片重新摆好
+      if (state === 'away') {
+        flight.reset();
+        setState('ready');
+      }
     } catch {
       ui.toast('这张图读不出来，换一张试试。');
     }
   }
 
+  // 点飞机才放飞：先做一次射线拾取，拖拽则一律让给环视，避免转视角误飞
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function hitPlane(clientX, clientY) {
+    if (state !== 'ready' || flight.mode !== 'idle') return false;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(
+      ((clientX - r.left) / r.width) * 2 - 1,
+      -((clientY - r.top) / r.height) * 2 + 1
+    );
+    raycaster.setFromCamera(ndc, rig.camera);
+    return raycaster.intersectObjects(paper.pickTargets(), false).length > 0;
+  }
+
   const controller = {
-    canCharge: () => state === 'ready' && flight.mode === 'idle',
-    setCharge: (c, a) => {
-      charge = c;
-      aim = a;
-    },
-    launch: (c, a) => launch(c, a),
+    canLaunch: () => state === 'ready' && flight.mode === 'idle',
+    hitPlane,
+    launch: () => launch(),
   };
 
-  const interaction = new Interaction({
-    canvas,
-    rig,
-    controller,
-    onCharge: (c, a) => ui.setCharge(c, a),
-  });
+  const interaction = new Interaction({ canvas, rig, controller });
 
   // ---- 尺寸 ----
   function resize() {
@@ -262,7 +333,6 @@ async function init() {
   applyProgress(true);
   if (p0 >= 0.9995) setState('ready');
   else setState('photo');
-  ui.setCharge(0, 0);
 
   if (params.get('ui') === '0') document.getElementById('ui').style.display = 'none';
 
@@ -290,21 +360,20 @@ async function init() {
 
     if (flight.mode === 'flying' || flight.mode === 'returning') flight.update(dt);
 
-    // 蓄力时的机头朝向与轻微离桌
+    // 停放时的机头朝向：成品朝窗户，没折完则回正
     if (flight.mode === 'idle') {
       const k = 1 - Math.exp(-8 * dt);
-      const targetYaw = state === 'ready' ? PARK_YAW - aim * 0.22 : 0;
-      const targetLift = state === 'ready' ? charge * 0.004 : 0;
+      const targetYaw = state === 'ready' ? PARK_YAW : 0;
       flightGroup.rotation.y += (targetYaw - flightGroup.rotation.y) * k;
       flightGroup.rotation.x += (0 - flightGroup.rotation.x) * k;
       flightGroup.rotation.z += (0 - flightGroup.rotation.z) * k;
-      flightGroup.position.y += (targetLift - flightGroup.position.y) * k;
+      flightGroup.position.y += (0 - flightGroup.position.y) * k;
     }
 
     rig.update(dt, {
       planePos: flight.mode === 'flying' ? flight.group.position : null,
       flightActive: flight.mode === 'flying',
-      charge: state === 'ready' ? charge : 0,
+      flightU: flight.mode === 'flying' ? flight.t : 0,
       mode: state,
     });
     pipeline.setFocus(rig.focus);
@@ -347,12 +416,29 @@ async function init() {
     get progress() {
       return progress;
     },
-    get charge() {
-      return charge;
+    get recipe() {
+      return recipeId;
+    },
+    get parkYaw() {
+      return PARK_YAW;
     },
     setProgress: seek,
     startFold,
     launch,
+    setRecipe,
+    hitPlane,
+    // QA 用：纸飞机的屏幕坐标（点击放飞前要落在它身上）
+    planeScreen() {
+      const pos = paper.geometry.getAttribute('position').array;
+      const n = paper.geometry.drawRange.count;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) v.x += pos[i * 3], v.y += pos[i * 3 + 1], v.z += pos[i * 3 + 2];
+      v.multiplyScalar(1 / Math.max(1, n));
+      paper.group.localToWorld(v);
+      v.project(rig.camera);
+      return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+    },
+    recipes: RECIPES,
     paper,
   };
   window.__setProgress = seek;

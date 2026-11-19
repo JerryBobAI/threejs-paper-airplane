@@ -38,9 +38,8 @@ export class Flight {
     this.group = outerGroup;
     this.mode = 'idle';
     this.t = 0;
-    this.duration = 1.8;
-    this.aim = 0;
-    this.charge = 0;
+    this.duration = 2.6;
+    this.speed = 1;
     this.roll = 0;
     this._p = new THREE.Vector3();
     this._tan = new THREE.Vector3();
@@ -51,17 +50,17 @@ export class Flight {
     this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this._returnT = 0;
     this._endCallback = null;
-    this.yawOffset = 0;
     this.group.visible = true;
   }
 
-  start(charge, aim) {
+  /**
+   * speed: 机型系数（滑翔机飞得慢、飞镖快），只改时长不改航迹。
+   */
+  start(speed = 1) {
     this.mode = 'flying';
-    this.charge = clamp(charge, 0.1, 1);
-    this.aim = clamp(aim, -1, 1);
+    this.speed = clamp(speed, 0.6, 1.6);
     this.t = 0;
-    this.duration = 2.5 + this.charge * 0.9;
-    this.yawOffset = this.aim * 0.45;
+    this.duration = 2.6 / this.speed;
     this.group.visible = true;
     this.group.position.set(0, 0, 0);
     // 保留桌面上的停放朝向，起飞后用四元数插值并入航迹切线，避免朝向硬切
@@ -83,22 +82,16 @@ export class Flight {
       const u = Math.min(1, this.t);
       const e = 1 - Math.pow(1 - u, 2.3);
       bezier(P0, C1, C2, P1, e, this._p);
-      // 绕 Y 轴的瞄准偏转
-      const cy = Math.cos(this.yawOffset);
-      const sy = Math.sin(this.yawOffset);
-      const px = this._p.x * cy - this._p.z * sy;
-      const pz = this._p.x * sy + this._p.z * cy;
-      this.group.position.set(px, this._p.y, pz);
+      this.group.position.copy(this._p);
 
       bezierTangent(P0, C1, C2, P1, Math.min(0.999, e), this._tan);
-      const tx = this._tan.x * cy - this._tan.z * sy;
-      const tz = this._tan.x * sy + this._tan.z * cy;
+      const tx = this._tan.x;
+      const tz = this._tan.z;
       const ty = this._tan.y;
       const pitch = Math.asin(clamp(ty, -0.9, 0.9));
       const yaw = Math.atan2(-tx, -tz);
-      const roll =
-        this.aim * 0.5 * (1 - u * 0.4) +
-        Math.sin(u * Math.PI * 2.4) * 0.1 * (1 - u);
+      // 出手的一下带一点自然的滚转，后半程收平
+      const roll = Math.sin(u * Math.PI * 1.7) * 0.09 * (1 - u);
       this.roll = roll;
       this._euler.set(pitch, yaw, roll, 'YXZ');
       this._qTarget.setFromEuler(this._euler);

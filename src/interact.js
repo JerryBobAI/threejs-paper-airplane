@@ -1,20 +1,19 @@
-// 指针手势：左键拖拽蓄力 / 右键或 Alt 拖拽环视 / 双指捏合缩放
+// 指针手势：拖拽环视 / 双指捏合缩放 / 点一下纸飞机放飞
+// 放飞不再用拖拽蓄力：转视角时手指总会挪几像素，蓄力很容易被误触发。
 import { clamp01 } from './paper/engine.js';
 
+const CLICK_MOVE_PX = 6;
+const CLICK_MAX_MS = 700;
+
 export class Interaction {
-  constructor({ canvas, rig, controller, onCharge }) {
+  constructor({ canvas, rig, controller }) {
     this.canvas = canvas;
     this.rig = rig;
     this.controller = controller;
-    this.onCharge = onCharge;
 
     this.pointers = new Map();
-    this.charging = false;
     this.orbiting = false;
-    this.startX = 0;
-    this.startY = 0;
-    this.charge = 0;
-    this.aim = 0;
+    this.press = null;
     this.lastX = 0;
     this.lastY = 0;
     this.pinchDist = 0;
@@ -28,11 +27,14 @@ export class Interaction {
     el.addEventListener('pointermove', (e) => this.onMove(e));
     el.addEventListener('pointerup', (e) => this.onUp(e));
     el.addEventListener('pointercancel', (e) => this.onCancel(e));
+    el.addEventListener('pointerleave', () => {
+      if (!this.pointers.size && this.controller.canLaunch?.()) this.canvas.style.cursor = 'grab';
+    });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     window.addEventListener('blur', () => this.cancelAll());
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.charging) this.cancelAll();
+      if (e.key === 'Escape') this.cancelAll();
     });
   }
 
@@ -51,33 +53,32 @@ export class Interaction {
     if (this.pointers.size === 2) {
       const pts = [...this.pointers.values()];
       this.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      this.charging = false;
-      this.charge = 0;
-      this.aim = 0;
-      this.onCharge?.(0, 0);
+      this.press = null;
       this.beginOrbit((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
       return;
     }
-
     if (this.pointers.size > 2) return;
 
-    const wantsOrbit = e.button === 2 || e.altKey || !this.controller.canCharge();
-    if (wantsOrbit) {
-      this.beginOrbit(e.clientX, e.clientY);
-      return;
-    }
-
-    this.charging = true;
-    this.orbiting = false;
-    this.startX = e.clientX;
-    this.startY = e.clientY;
-    this.charge = 0;
-    this.aim = 0;
-    this.controller.setCharge?.(0, 0);
+    this.beginOrbit(e.clientX, e.clientY);
+    this.press = {
+      x: e.clientX,
+      y: e.clientY,
+      t: performance.now(),
+      moved: false,
+      // 只有左键/触摸落在飞机身上才算「点飞机」，右键只环视
+      plane: e.button !== 2 && (this.controller.hitPlane?.(e.clientX, e.clientY) || false),
+    };
   }
 
   onMove(e) {
-    if (!this.pointers.has(e.pointerId)) return;
+    if (!this.pointers.has(e.pointerId)) {
+      // 悬停：指着飞机时给一个可点的光标
+      if (!e.buttons && this.controller.canLaunch?.()) {
+        this.canvas.style.cursor =
+          this.controller.hitPlane?.(e.clientX, e.clientY) ? 'pointer' : 'grab';
+      }
+      return;
+    }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (this.pointers.size >= 2) {
@@ -86,8 +87,7 @@ export class Interaction {
       const cy = (pts[0].y + pts[1].y) / 2;
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (this.pinchDist > 0 && d > 0) {
-        const ratio = this.pinchDist / d;
-        this.rig.zoom(Math.pow(ratio, 0.55));
+        this.rig.zoom(Math.pow(this.pinchDist / d, 0.55));
       }
       this.pinchDist = d;
       if (this.orbiting) {
@@ -98,47 +98,36 @@ export class Interaction {
       return;
     }
 
-    if (this.charging) {
-      const dx = e.clientX - this.startX;
-      const dy = e.clientY - this.startY;
-      this.aim = Math.max(-1, Math.min(1, dx / 210));
-      const pull = Math.hypot(dx, dy) / 165;
-      this.charge = clamp01(pull);
-      this.controller.setCharge?.(this.charge, this.aim);
-      this.onCharge?.(this.charge, this.aim);
-    } else if (this.orbiting) {
+    if (this.press && !this.press.moved) {
+      const dx = e.clientX - this.press.x;
+      const dy = e.clientY - this.press.y;
+      if (Math.hypot(dx, dy) > CLICK_MOVE_PX) this.press.moved = true;
+    }
+    if (this.orbiting) {
       this.rig.orbit(e.clientX - this.lastX, e.clientY - this.lastY);
       this.lastX = e.clientX;
       this.lastY = e.clientY;
     }
   }
 
-  finishCharge(launch) {
-    const charge = this.charge;
-    const aim = this.aim;
-    this.charging = false;
-    this.charge = 0;
-    this.aim = 0;
-    this.controller.setCharge?.(0, 0);
-    this.onCharge?.(0, 0);
-    if (launch && charge >= 0.1 && this.controller.canCharge()) {
-      this.controller.launch(charge, aim);
-    }
-  }
-
   onUp(e) {
+    const press = this.press;
     this.pointers.delete(e.pointerId);
     this.canvas.releasePointerCapture?.(e.pointerId);
+
     if (this.pointers.size === 0) {
-      this.canvas.style.cursor = 'grab';
       this.orbiting = false;
-      this.finishCharge(true);
+      this.press = null;
+      this.canvas.style.cursor = 'grab';
+      const quick = performance.now() - (press?.t ?? 0) < CLICK_MAX_MS;
+      if (press && !press.moved && press.plane && quick && this.controller.canLaunch?.()) {
+        this.controller.launch();
+      }
     } else if (this.pointers.size === 1) {
       const p = [...this.pointers.values()][0];
-      this.orbiting = true;
-      this.lastX = p.x;
-      this.lastY = p.y;
+      this.beginOrbit(p.x, p.y);
       this.pinchDist = 0;
+      this.press = null;
     }
   }
 
@@ -149,13 +138,10 @@ export class Interaction {
 
   cancelAll() {
     this.pointers.clear();
-    this.charging = false;
     this.orbiting = false;
-    this.charge = 0;
-    this.aim = 0;
+    this.press = null;
     this.pinchDist = 0;
-    this.controller.setCharge?.(0, 0);
-    this.onCharge?.(0, 0);
+    this.canvas.style.cursor = 'grab';
   }
 
   onWheel(e) {

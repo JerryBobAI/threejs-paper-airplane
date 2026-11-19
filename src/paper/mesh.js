@@ -37,7 +37,7 @@ function grow(geo, name, cap, itemSize) {
 }
 
 export class PaperMesh {
-  constructor(printTexture, fiber) {
+  constructor(printTexture, printBackTexture, fiber) {
     this.group = new THREE.Group();
     this.geometry = makeGeometry(VERT_CAP);
     this.edgeGeometry = makeEdgeGeometry(EDGE_CAP);
@@ -58,8 +58,11 @@ export class PaperMesh {
       vertexColors: true,
       envMapIntensity: 0.55,
     });
+    // 折好的飞机两侧都朝外：纸背也印同一张照片（横向镜像），
+    // 否则总有一整片机翼是白纸，读起来像「只折了一半」。
     const backMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xf2ead9),
+      color: new THREE.Color(0xffffff),
+      map: printBackTexture,
       normalMap: fiber.normalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
       roughnessMap: fiber.roughnessMap,
@@ -93,9 +96,18 @@ export class PaperMesh {
     this.edgeMat = edgeMat;
   }
 
-  setPrintTexture(tex) {
+  setPrintTexture(tex, backTex) {
     this.frontMat.map = tex;
     this.frontMat.needsUpdate = true;
+    if (backTex) {
+      this.backMat.map = backTex;
+      this.backMat.needsUpdate = true;
+    }
+  }
+
+  /** 点击拾取用：正反面 + 边缘条一起算命中 */
+  pickTargets() {
+    return [this.front, this.back, this.edge];
   }
 
   update(faces, creaseAt) {

@@ -140,7 +140,7 @@ void main() {
 }
 `;
 
-function makeRT(w, h, hdr, withDepth) {
+function makeRT(w, h, hdr, withDepth, samples = 0) {
   const rt = new THREE.WebGLRenderTarget(w, h, {
     type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
     format: THREE.RGBAFormat,
@@ -148,6 +148,8 @@ function makeRT(w, h, hdr, withDepth) {
     magFilter: THREE.LinearFilter,
     depthBuffer: true,
     stencilBuffer: false,
+    // 相纸边缘是薄片，没有 MSAA 时斜视的硬边会碎成一串亮点（像缝线）
+    samples,
   });
   if (withDepth) {
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
@@ -267,7 +269,7 @@ export class Pipeline {
       if (rt) rt.dispose();
     }
 
-    this.sceneRT = makeRT(W, H, this.hdr, true);
+    this.sceneRT = makeRT(W, H, this.hdr, true, 4);
     this.dofRT = makeRT(W, H, this.hdr, false);
     const bw = Math.max(2, Math.floor(W / 2));
     const bh = Math.max(2, Math.floor(H / 2));
