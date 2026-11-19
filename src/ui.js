@@ -1,7 +1,7 @@
 // 轻量 UI：折法选择、进度轨、上传、状态文案
 import { RECIPES } from './paper/engine.js';
 
-export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe }) {
+export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe, onSoundToggle, onSoundVolume }) {
   const $ = (id) => document.getElementById(id);
   const dock = $('dock');
   const foldBtn = $('foldBtn');
@@ -17,6 +17,16 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   const reflyBtn = $('reflyBtn');
   const toastEl = $('toast');
   const loader = $('loader');
+  const sound = $('sound');
+  const soundBtn = $('soundBtn');
+  const soundPanel = $('soundPanel');
+  const soundOn = $('soundOn');
+  const soundOnText = $('soundOnText');
+  const soundHint = $('soundHint');
+  const volMusic = $('volMusic');
+  const volSfx = $('volSfx');
+  const volMusicV = $('volMusicV');
+  const volSfxV = $('volSfxV');
 
   let state = 'photo';
   let fit = 'cover';
@@ -147,6 +157,65 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   retrieveBtn.addEventListener('click', () => onRetrieve());
   reflyBtn.addEventListener('click', () => onRefly());
 
+  // ---- 声音：右上角按钮开小面板 ----
+  const openSound = (open) => {
+    soundPanel.hidden = !open;
+    soundBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  soundBtn.addEventListener('click', () => openSound(soundPanel.hidden));
+  soundHint.addEventListener('click', () => {
+    // 提示本身就是一次点击手势，audio 的常驻监听会顺手解锁
+    openSound(true);
+  });
+  soundOn.addEventListener('click', () => onSoundToggle?.(soundOn.getAttribute('aria-checked') !== 'true'));
+  const bindVol = (input, label, kind) => {
+    input.addEventListener('input', () => {
+      const v = Number(input.value) / 100;
+      label.textContent = `${Math.round(v * 100)}%`;
+      onSoundVolume?.(kind, v);
+    });
+  };
+  bindVol(volMusic, volMusicV, 'music');
+  bindVol(volSfx, volSfxV, 'sfx');
+
+  // 点面板外面只收面板；落点在画布上时把这次 pointerup 一起吞掉，
+  // 否则用户只是想关面板，镜头却被拖了一下
+  let swallowUp = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (soundPanel.hidden) return;
+    if (soundPanel.contains(e.target) || soundBtn.contains(e.target)) return;
+    openSound(false);
+    if (e.target instanceof HTMLCanvasElement) {
+      swallowUp = true;
+      e.stopPropagation();
+    }
+  }, true);
+  document.addEventListener('pointerup', (e) => {
+    if (!swallowUp) return;
+    swallowUp = false;
+    e.stopPropagation();
+  }, true);
+  // 面板开着时 Esc 只关面板，不能顺手触发场景快捷键
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !soundPanel.hidden) {
+      openSound(false);
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  const paintSound = (s) => {
+    if (!s) return;
+    sound.classList.toggle('muted', !s.on);
+    soundBtn.setAttribute('aria-pressed', s.on ? 'true' : 'false');
+    soundOn.setAttribute('aria-checked', s.on ? 'true' : 'false');
+    soundOnText.textContent = s.on ? '开' : '关';
+    volMusic.value = String(Math.round(s.music * 100));
+    volSfx.value = String(Math.round(s.sfx * 100));
+    volMusicV.textContent = `${Math.round(s.music * 100)}%`;
+    volSfxV.textContent = `${Math.round(s.sfx * 100)}%`;
+    soundHint.hidden = !s.blocked;
+  };
+
   return {
     setState,
     setProgress,
@@ -154,6 +223,7 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
     toast,
     setFit,
     ready,
+    paintSound,
     setLoading(busy) {
       foldBtn.disabled = busy;
       uploadBtn.classList.toggle('disabled', busy);

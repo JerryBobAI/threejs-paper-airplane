@@ -17,6 +17,9 @@ const MIME = {
   '.webp': 'image/webp',
   '.json': 'application/json',
   '.hdr': 'application/octet-stream',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
 };
 
 createServer(async (req, res) => {
