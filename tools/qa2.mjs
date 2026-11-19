@@ -3,13 +3,12 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8461/').replace(/\/$/, '');
 const PORT = 9700 + (process.pid % 200);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const profile = mkdtempSync(join(tmpdir(), 'paper-qa2-'));
-const PHOTO = resolve('assets/default-photo.jpg');
 
 const child = spawn(CHROME, [
   '--headless=new', '--use-angle=metal', '--no-first-run', '--hide-scrollbars',
@@ -100,12 +99,30 @@ async function shot(name) {
   log.push(`shot ${name}`);
 }
 
-async function setFile(sel, absolutePath) {
-  const r = await send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)})` });
-  const objId = r.result.objectId;
-  const node = await send('DOM.describeNode', { objectId: objId });
-  await send('DOM.setFileInputFiles', { files: [absolutePath], backendNodeId: node.node.backendNodeId });
-}
+// 页面里造一张色块图当上传文件：默认照片和被上传的是同一张，看不出有没有换
+const UPLOAD_TEST = `(async () => {
+  const c = document.createElement('canvas');
+  c.width = 1200; c.height = 900;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ff2d55'; g.fillRect(0, 0, 1200, 450);
+  g.fillStyle = '#1f3cff'; g.fillRect(0, 450, 1200, 450);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const dt = new DataTransfer();
+  dt.items.add(new File([blob], 'qa-upload.png', { type: 'image/png' }));
+  const input = document.getElementById('file');
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+})()`;
+
+const UPLOAD_TOO_BIG = `(() => {
+  const dt = new DataTransfer();
+  dt.items.add(new File([new Uint8Array(16 * 1024 * 1024)], 'big.png', { type: 'image/png' }));
+  const input = document.getElementById('file');
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+})()`;
 
 async function main() {
   while (true) {
@@ -153,11 +170,24 @@ async function main() {
   const fit2 = await evaluate(`JSON.stringify({label:fitBtn.textContent,pressed:fitBtn.getAttribute('aria-pressed')})`);
   log.push(`fit ${fit0} → ${fit1} → ${fit2}`);
 
-  await setFile('#file', PHOTO);
+  const map0 = await evaluate('__page.paper.frontMat.map.uuid.slice(0,8)');
+  await evaluate(UPLOAD_TEST);
   await sleep(900);
-  const toast = await evaluate(`JSON.stringify({text:document.getElementById('toast').textContent,
-    show:document.getElementById('toast').classList.contains('show')})`);
-  log.push(`upload ${toast}`);
+  const upload = await evaluate(`JSON.stringify({
+    map:__page.paper.frontMat.map.uuid.slice(0,8),
+    toastShown:document.getElementById('toast').classList.contains('show'),
+    toast:document.getElementById('toast').textContent,
+    toastBottom:getComputedStyle(document.getElementById('toast')).bottom,
+    dockTop:Math.round(innerHeight - document.getElementById('dock').getBoundingClientRect().top)})`);
+  log.push(`upload map ${map0} → ${upload}`);
+  await shot('shots/qa2-upload.png');
+
+  // 超大文件：错误提示仍要出现，且位置在底栏上方
+  await evaluate(UPLOAD_TOO_BIG);
+  await sleep(300);
+  log.push(`upload too big → ${await evaluate(`JSON.stringify({text:document.getElementById('toast').textContent,
+    show:document.getElementById('toast').classList.contains('show')})`)}`);
+  await sleep(2400);
 
   // 再飞一次：ready → launch → away → refly
   await evaluate('__page.setProgress(1)');

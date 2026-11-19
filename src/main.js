@@ -217,8 +217,8 @@ async function init() {
         el.src = url;
       });
       URL.revokeObjectURL(url);
+      // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
       rebuildPrint(img);
-      ui.toast('已经换成这张了。');
     } catch {
       ui.toast('这张图读不出来，换一张试试。');
     }
