@@ -300,7 +300,8 @@
   #toast {
     position: fixed;
     left: 50%;
-    bottom: 96px;
+    /* 抬到底栏上方：压在上面会被半透明面板糊住还挡住滑杆 */
+    bottom: 168px;
     transform: translateX(-50%) translateY(6px);
     padding: 8px 16px;
     border-radius: 999px;
@@ -363,6 +364,7 @@
     button, .btn { padding: 8px 12px; font-size: 11.5px; }
     .charge { bottom: 214px; }
     .away { bottom: 212px; }
+    #toast { bottom: 232px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
