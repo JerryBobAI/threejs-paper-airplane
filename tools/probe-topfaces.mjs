@@ -2,11 +2,16 @@
 // 按命中网格（front/back）打印 ASCII 图，并标出命中三角形的 tag/level/UV。
 // P=印花面（front），W=白纸背（back），.=背景
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const PS = (process.env.PS || '0.65,0.75,0.81').split(',').map(Number);
+// 可选机位：ORBIT_YAW 是相对默认机位的偏航增量，PITCH / DIST 为绝对值
+const ORBIT_YAW = Number(process.env.ORBIT_YAW || 0);
+const ORBIT_PITCH = process.env.PITCH ? Number(process.env.PITCH) : null;
+const ORBIT_DIST = process.env.DIST ? Number(process.env.DIST) : null;
+const SHOT = process.env.SHOT || '';
 const PORT = 9700 + (process.pid % 29);
 const profile = mkdtempSync(join(tmpdir(), 'paper-top-'));
 const child = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
@@ -50,7 +55,23 @@ async function main() {
     await send('Page.navigate', { url: `http://127.0.0.1:8461/?p=${p}&ui=0` });
     for (let i = 0; i < 300 && !(await ev('window.__ready===true').catch(() => false)); i++) await sleep(200);
     await sleep(400);
+    if (ORBIT_YAW || ORBIT_PITCH != null || ORBIT_DIST != null) {
+      await ev(`(() => {
+        const r = window.__page.rig;
+        const yaw = r.baseYaw + (${ORBIT_YAW});
+        const pitch = ${ORBIT_PITCH != null ? ORBIT_PITCH : 'r.basePitch'};
+        const dist = ${ORBIT_DIST != null ? ORBIT_DIST : 'r.baseDist'};
+        r.yaw = r.targetYaw = yaw;
+        r.pitch = r.targetPitch = pitch;
+        r.dist = r.targetDist = dist;
+      })()`);
+      await sleep(300);
+    }
     await pump(12);
+    if (SHOT) {
+      const r = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(SHOT.replace('.png', `-${String(p).replace('.', '_')}.png`), Buffer.from(r.data, 'base64'));
+    }
     const out = await ev(`(async () => {
       const THREE = await import('three');
       const eng = await import('./src/paper/engine.js');
@@ -77,7 +98,14 @@ async function main() {
       }
       const ray = new THREE.Raycaster();
       const W = 64, H = 30;
-      const rows = []; let whiteCells = 0, photoCells = 0; const whiteTris = new Map();
+      const rows = []; let whiteCells = 0, photoCells = 0;
+      const classes = { W: new Map(), P: new Map() };
+      const bump = (side, ti) => {
+        const key = ti ? (ti.tag + '|' + ti.lv) : '?';
+        const m = classes[side];
+        if (!m.has(key)) m.set(key, 0);
+        m.set(key, m.get(key) + 1);
+      };
       for (let j = 0; j < H; j++) {
         let line = '';
         for (let i = 0; i < W; i++) {
@@ -88,23 +116,16 @@ async function main() {
           const h = hits[0];
           const isBack = h.object === paper.back;
           line += isBack ? 'W' : 'P';
-          if (isBack) {
-            whiteCells++;
-            const ti = triInfo[h.faceIndex];
-            const ti2 = hits[1] ? triInfo[hits[1].faceIndex] : null;
-            const key = ti ? (ti.tag + '|' + ti.lv) : '?';
-            if (!whiteTris.has(key)) whiteTris.set(key, { n: 0, sample: [] });
-            const rec = whiteTris.get(key); rec.n++;
-            if (rec.sample.length < 2) rec.sample.push({ y: +h.point.y.toFixed(5), uv: [+h.uv.x.toFixed(2), +h.uv.y.toFixed(2)], under: ti2 ? ti2.tag + '|' + ti2.lv + '@' + hits[1].point.y.toFixed(5) : '-' });
-          } else photoCells++;
+          if (isBack) whiteCells++; else photoCells++;
+          bump(isBack ? 'W' : 'P', triInfo[h.faceIndex]);
         }
         rows.push(line);
       }
-      const top = [...whiteTris.entries()].map(([k, r]) => [k, r.n, r.sample]).sort((a, b) => b[1] - a[1]).slice(0, 8);
-      return JSON.stringify({ p: ${p}, whiteCells, photoCells, top, rows }, null, 0);
+      const dump = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => k + ':' + n).join(' ');
+      return JSON.stringify({ p: ${p}, whiteCells, photoCells, white: dump(classes.W), photo: dump(classes.P), rows }, null, 0);
     })()`);
     const o = JSON.parse(out);
-    console.log('=== p', p, 'white', o.whiteCells, 'photo', o.photoCells, 'whiteTri', JSON.stringify(o.top));
+    console.log('=== p', p, 'white', o.whiteCells, 'photo', o.photoCells); console.log('W:', o.white); console.log('P:', o.photo);
     for (const r of o.rows) console.log(r);
   }
 }
