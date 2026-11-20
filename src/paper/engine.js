@@ -371,9 +371,22 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   }
 
   // 2. 顶部三角向下折（锁鼻）
+  // 两片折角此时已经铺满整条鼻条。锁鼻把整叠一起翻起来时，朝镜头的是折角的
+  // 纸背（折角印花朝里、朝下），整片大白三角盖住鼻条自己的印花。用户裁决
+  // 「立起来的大三角本该显示照片」，所以折角在这一折不抬层：留在鼻条之下，
+  // 让鼻条的印花正对镜头。分两刀折是因为 foldSheet 的 levelShift 是整刀统一值，
+  // 而两组需要不同的抬层量。
   const tNose = stageProgress(R, 'nose', p);
   if (tNose > 0) {
-    faces = foldFlap(faces, d.nose, Math.PI * tNose);
+    const angle = Math.PI * tNose;
+    const pwNose = Math.abs(angle) > Math.PI / 2;
+    const isFlap = (f) => f.tag === 'flap';
+    faces = foldSheet(faces, d.nose, angle, {
+      levelShift: 0, select: isFlap, pw: pwNose, flap: true, tag: 'flap',
+    });
+    faces = foldSheet(faces, d.nose, angle, {
+      levelShift: 2, select: (f) => !isFlap(f), pw: pwNose,
+    });
   }
 
   // 3. 新顶角第二次折向中线（滑翔机没有这一折）
