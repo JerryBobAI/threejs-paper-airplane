@@ -1,4 +1,5 @@
 {
+  "_runtime": "src/main.js 只读取 camera 与 post 两段；其余字段是场景说明，实际数值以 src/ 为准（2026-11-21 已与代码对齐）",
   "name": "threejs-paper-airplane",
   "title": "纸飞机 · Paper Airplane",
   "space": "indoor desk in front of a tall window, afternoon; table top at y=0, window wall at z=-0.70",
@@ -9,7 +10,7 @@
     "unit": "m",
     "paperW": 0.148,
     "paperH": 0.210,
-    "paperThickness": 0.00012,
+    "paperThickness": 0.00025,
     "tableTop": [1.2, 1.0],
     "tableHeight": 0.75,
     "anchor": "paper width 0.148 m; desk height 0.75 m"
@@ -26,25 +27,29 @@
   "mood": "quiet, warm, dust in the light shaft",
   "interaction": "pick one of three classic fold recipes, fold progress slider, click the finished plane to launch, orbit around it",
   "light": {
-    "sunDirFrom": [-1.7, 1.75, -0.35],
-    "sunColor": [1.0, 0.93, 0.84],
+    "sunPos": [-0.1, 1.35, -1.6],
+    "sunColor": [1.0, 0.929, 0.839],
     "sunIntensity": 2.7,
-    "skyColor": [1.0, 0.95, 0.86],
-    "groundColor": [0.42, 0.30, 0.22],
-    "hemiIntensity": 0.55,
-    "envIntensity": 0.55
+    "skyColor": [1.0, 0.949, 0.863],
+    "groundColor": [0.42, 0.31, 0.227],
+    "hemiIntensity": 0.5,
+    "fillColor": [1.0, 0.941, 0.859],
+    "fillIntensity": 0.45,
+    "deskEnvIntensity": 0.5,
+    "wallEnvIntensity": 0.35
   },
   "window": {
-    "wallX": -0.62,
-    "opening": { "y": [0.28, 1.08], "z": [-0.45, 0.25] }
+    "wallZ": -0.7,
+    "wallThickness": 0.08,
+    "opening": { "x": [-0.5, 0.5], "y": [-0.08, 1.7] }
   },
   "paper": {
     "recipes": {
-      "dart": { "label": "经典飞镖", "wingCreaseX": -0.017, "dihedralRad": 0.46 },
-      "glider": { "label": "宽翼滑翔机", "wingCreaseX": -0.012, "dihedralRad": 0.34 },
-      "wide": { "label": "宽体飞镖", "wingCreaseX": -0.032, "dihedralRad": 0.52 }
+      "dart": { "label": "经典飞镖", "wingX": 0.017, "dihedralRad": 0.46 },
+      "glider": { "label": "宽翼滑翔机", "wingX": 0.012, "dihedralRad": 0.34 },
+      "wide": { "label": "宽体飞镖", "wingX": 0.024, "dihedralRad": 0.44 }
     },
-    "creaseRadius": 0.0018,
+    "creaseRadius": 0.00026,
     "layerGap": 0.00006,
     "autoFoldSeconds": 8.8
   },
@@ -61,9 +66,9 @@
     "saturation": 1.02
   },
   "palette": {
-    "paperBack": "#f1e9d8",
+    "paperBack": "#f7f3ea",
     "printPaper": "#fbf7ec",
-    "wood": "#b6855a",
-    "wall": "#e8e0d2"
+    "wood": "#be976e",
+    "wall": "#f2ecdf"
   }
 }

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>纸飞机 · Paper Airplane</title>
 <meta name="theme-color" content="#e8dcc6">
+<!-- 内联图标：省掉一次 /favicon.ico 的 404（纸飞机折角剪影） -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f2ecdf'/%3E%3Cpath d='M27 5 4 14.5l8.5 3.2L16 27l4.2-6.6 6.8 3.4z' fill='none' stroke='%232b251e' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M12.5 17.7 27 5' fill='none' stroke='%232b251e' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
     --ink: #2b251e;
@@ -905,7 +907,7 @@
         <path d="M19.4 13.6a7.9 7.9 0 0 0 0-3.2l1.9-1.4-2-3.5-2.2.9a7.9 7.9 0 0 0-2.8-1.6L14.1 2h-4.2l-.4 2.8a7.9 7.9 0 0 0-2.8 1.6l-2.2-.9-2 3.5 1.9 1.4a7.9 7.9 0 0 0 0 3.2l-1.9 1.4 2 3.5 2.2-.9a7.9 7.9 0 0 0 2.8 1.6l.4 2.8h4.2l.4-2.8a7.9 7.9 0 0 0 2.8-1.6l2.2.9 2-3.5z"/>
       </svg>
     </button>
-    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="设置" hidden>
+    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="设置">
       <div class="tabs" role="tablist" aria-label="设置分类">
         <button class="tab" id="tabSound" type="button" role="tab" aria-selected="true" aria-controls="paneSound">声音</button>
         <button class="tab" id="tabBg" type="button" role="tab" aria-selected="false" aria-controls="paneBg">背景</button>
