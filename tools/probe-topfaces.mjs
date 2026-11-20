@@ -114,7 +114,7 @@ async function main() {
           const hits = ray.intersectObjects(paper.pickTargets(), false);
           if (!hits.length) { line += '.'; continue; }
           const h = hits[0];
-          const isBack = h.object === paper.back;
+          const isBack = h.object === paper.back || h.object === paper.white;
           line += isBack ? 'W' : 'P';
           if (isBack) whiteCells++; else photoCells++;
           bump(isBack ? 'W' : 'P', triInfo[h.faceIndex]);

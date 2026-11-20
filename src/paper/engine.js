@@ -183,7 +183,7 @@ function bandSplit(verts, a, b, side, radius) {
   return bands;
 }
 
-function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out) {
+function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, flags, out) {
   const bands = bandSplit(verts, a, b, side, radius);
   for (const band of bands) {
     for (const vt of band) {
@@ -196,13 +196,35 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, leve
         // 合页式翻面：翻过去的那半落在静止半「上面」，但它自己那叠层的上下
         // 顺序整体倒过来（翻前在最上面的折角层，翻完在那一叠的最底下）。
         // levelFlip = 移动侧最大层 + 静止侧最大层 + 1，保证整叠正好压在对面之上。
-        vt.level += (levelFlip - vt.level - vt.level) * w;
+        //
+        // 反转只在转过垂直（|angle| > π/2）之后生效：层号是沿世界 z 的偏移，
+        // 整叠的世界高度顺序正是在 90° 处翻转的。提前反转，折到一半时底纸
+        // 会被顶到整叠最上面、印花朝上，盖住本该朝镜头的纸背（实测 p≈0.30
+        // 锁鼻翼整片变蓝天）。90° 时整叠侧立、正对镜头的面积为零，跳变不可见。
+        const rev = Math.abs(angle) > Math.PI / 2 ? 1 : 0;
+        vt.level += (levelFlip - vt.level - vt.level) * w * rev;
       } else {
         vt.level += levelShift * w;
       }
     }
-    out.push({ verts: band, tag });
+    out.push({ verts: band, tag, pw: flags.pw, flap: flags.flap });
   }
+}
+
+// 折角 / 锁鼻 / 再收角：这三折翻过来的都是「要藏起来的印花」。
+// 折过 90° 后折角朝镜头这侧倒（实测 p=0.14 折到 126°），印花面正好对着低机位，
+// 任何机位角度都躲不掉——所以不靠几何藏，靠渲染规则：整片面打上 pw（plain
+// white）标记，双面都按白纸画。没过 90° 时折不挂这个标记：折角还躺着、印花面
+// 朝上，照片本来就该看得见（p=0.02 一上来就白掉才是「照片显示成白纸」）。
+// 90° 时折角侧立、投影面积为零，颜色切换看不见（和层号反转同一个把戏）。
+// 层偏移用固定的 +1：层号是沿 z 的偏移，逐折取最大值会指数放大。
+function foldFlap(faces, def, angle, tag = 'flap') {
+  return foldSheet(faces, def, angle, {
+    levelShift: 1,
+    pw: Math.abs(angle) > Math.PI / 2,
+    flap: true,
+    tag,
+  });
 }
 
 // 折痕两侧各自的最高层号。合页式翻面要用它算「整叠压到对面之上」的目标层。
@@ -227,7 +249,7 @@ function sideLevelMax(faces, def) {
  * opts.select: 只折满足条件的面（用于只折上层的机翼）
  */
 export function foldSheet(faces, def, angle, opts = {}) {
-  const { radius = PAPER.CREASE_R, levelShift = 0, levelFlip = null, select = null, tag = undefined } = opts;
+  const { radius = PAPER.CREASE_R, levelShift = 0, levelFlip = null, select = null, tag = undefined, pw = undefined, flap = undefined } = opts;
   const { a, b, side } = def;
   if (Math.abs(angle) < 1e-7) return faces;
 
@@ -266,14 +288,22 @@ export function foldSheet(faces, def, angle, opts = {}) {
       out.push(f);
       continue;
     }
+    // 整片移动时沿用面自己的标记；pw 是粘性的（已经折过 90° 的折角层，
+    // 后面再被别的折带着转也不会把印花亮回来）
+    const flags = {
+      pw: (pw !== undefined ? pw : false) || f.pw === true,
+      flap: flap !== undefined ? flap : f.flap,
+    };
+    const faceTag = tag !== undefined ? tag : f.tag;
     if (!anyFixed) {
-      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out);
+      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, levelFlip, faceTag, flags, out);
       continue;
     }
     const fixed = clipHalf(f.verts, dists, false);
     const moving = clipHalf(f.verts, dists, true);
-    if (fixed) out.push({ verts: fixed, tag: f.tag });
-    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out);
+    // 固定侧不改标记：它没被折，印花还是它自己的
+    if (fixed) out.push({ verts: fixed, tag: f.tag, pw: f.pw, flap: f.flap });
+    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, levelFlip, faceTag, flags, out);
   }
   return out;
 }
@@ -316,21 +346,21 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   // 1. 两顶角折向中线
   const tCorner = stageProgress(R, 'corner', p);
   if (tCorner > 0) {
-    faces = foldSheet(faces, d.cornerL, Math.PI * tCorner, { levelShift: 1 });
-    faces = foldSheet(faces, d.cornerR, Math.PI * tCorner, { levelShift: 1 });
+    faces = foldFlap(faces, d.cornerL, Math.PI * tCorner);
+    faces = foldFlap(faces, d.cornerR, Math.PI * tCorner);
   }
 
   // 2. 顶部三角向下折（锁鼻）
   const tNose = stageProgress(R, 'nose', p);
   if (tNose > 0) {
-    faces = foldSheet(faces, d.nose, Math.PI * tNose, { levelShift: 1 });
+    faces = foldFlap(faces, d.nose, Math.PI * tNose);
   }
 
   // 3. 新顶角第二次折向中线（滑翔机没有这一折）
   const tCorner2 = stageProgress(R, 'corner2', p);
   if (tCorner2 > 0) {
-    faces = foldSheet(faces, d.corner2L, Math.PI * tCorner2, { levelShift: 1 });
-    faces = foldSheet(faces, d.corner2R, Math.PI * tCorner2, { levelShift: 1 });
+    faces = foldFlap(faces, d.corner2L, Math.PI * tCorner2);
+    faces = foldFlap(faces, d.corner2R, Math.PI * tCorner2);
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
@@ -341,6 +371,8 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   const tHalf = stageProgress(R, 'half', p);
   if (tHalf > 0) {
     const { mv, fx } = sideLevelMax(faces, d.half);
+    // 这一折不挂 pw：没过 90° 时是印花面朝上（照片看得见，正确），过了 90°
+    // 印花面朝下、白背朝上，材质自己就画白了
     faces = foldSheet(faces, d.half, Math.PI * tHalf, {
       levelFlip: mv + fx + 1,
       tag: 'top',
@@ -353,6 +385,11 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   // 两翼对称条件是同一 x 落点：cos(π/2−δ) = cos(3π/2+δ)。
   const ws = R.stages.find((s) => s.key === 'wing');
   if (ws) {
+    // 展翼一开始就让非折角层交还给几何本身（折角层依旧白纸）。一般这里本来
+    // 就没有 pw，留着当保险：成品两翼必须是照片，任何残留的 pw 都会让翼面变白。
+    if (p > ws.start) {
+      for (const f of faces) if (!f.flap) f.pw = false;
+    }
     const span = ws.end - ws.start;
     const fFold = ease((p - ws.start) / (span * 0.55));
     const open = wingOpen(R, p);
@@ -425,39 +462,48 @@ function edgeKey(a, b) {
 
 /**
  * 把面数据压成渲染缓冲。creaseAt(u,v) 返回 0..1 的折痕强度（用于顶点级别的折痕压暗）。
- * 返回 {position, uv, normal, color, edgePosition, edgeNormal, count, edgeCount}
+ * 带 pw 标记的面（折叠过程中要藏印花的那几片）单独压进 white* 通道，由双面白纸
+ * 材质画，正反都是白纸。
+ * 返回 {position, uv, normal, color, whitePosition, whiteUv, whiteNormal, whiteColor,
+ *       count, whiteCount, edgePosition, edgeNormal, edgeCount}
  */
 export function buildPaperData(faces, creaseAt) {
   const position = [];
   const uv = [];
   const normal = [];
   const color = [];
+  const whitePosition = [];
+  const whiteUv = [];
+  const whiteNormal = [];
+  const whiteColor = [];
   const edgePosition = [];
   const edgeNormal = [];
-  const seen = new Set();
-  const { GAP, THICK } = PAPER;
+  const { GAP } = PAPER;
 
-  const pushVert = (vt, n) => {
-    position.push(vt.p.x, vt.p.y - PAPER.H / 2, vt.p.z + vt.level * GAP);
-    uv.push(vt.uv.x, vt.uv.y);
-    normal.push(n.x, n.y, n.z);
+  const pushVert = (buf, vt, n) => {
+    buf.position.push(vt.p.x, vt.p.y - PAPER.H / 2, vt.p.z + vt.level * GAP);
+    buf.uv.push(vt.uv.x, vt.uv.y);
+    buf.normal.push(n.x, n.y, n.z);
     const crease = creaseAt ? creaseAt(vt.uv.x, vt.uv.y) : 0;
     const ao = Math.min(1, Math.max(0.55, 1 - 0.032 * Math.min(vt.level, 12)));
     // 折痕压暗：成品的两条长折痕是这个尺寸下唯一能读出「折过」的线索，
     // 0.14 太淡，照片印花的明暗会把折痕完全吃掉
     const c = ao * (1 - 0.3 * crease);
-    color.push(c, c, c);
+    buf.color.push(c, c, c);
   };
+  const photoBuf = { position, uv, normal, color };
+  const whiteBuf = { position: whitePosition, uv: whiteUv, normal: whiteNormal, color: whiteColor };
 
   for (const face of faces) {
     if (face.verts.length < 3) continue;
     const n = faceNormal(face.verts);
     if (!n) continue;
+    const buf = face.pw ? whiteBuf : photoBuf;
 
     for (let i = 1; i < face.verts.length - 1; i++) {
-      pushVert(face.verts[0], n);
-      pushVert(face.verts[i], n);
-      pushVert(face.verts[i + 1], n);
+      pushVert(buf, face.verts[0], n);
+      pushVert(buf, face.verts[i], n);
+      pushVert(buf, face.verts[i + 1], n);
     }
 
     // 不做纸边芯条：0.25mm 的侧带在这个视距下不足 1px，只会沿边沿抖出一串
@@ -469,9 +515,14 @@ export function buildPaperData(faces, creaseAt) {
     uv,
     normal,
     color,
+    whitePosition,
+    whiteUv,
+    whiteNormal,
+    whiteColor,
+    count: position.length / 3,
+    whiteCount: whitePosition.length / 3,
     edgePosition,
     edgeNormal,
-    count: position.length / 3,
     edgeCount: edgePosition.length / 3,
   };
 }

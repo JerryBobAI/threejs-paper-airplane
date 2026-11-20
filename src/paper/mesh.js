@@ -40,8 +40,10 @@ export class PaperMesh {
   constructor(printTexture, fiber) {
     this.group = new THREE.Group();
     this.geometry = makeGeometry(VERT_CAP);
+    this.whiteGeometry = makeGeometry(VERT_CAP);
     this.edgeGeometry = makeEdgeGeometry(EDGE_CAP);
     this.capacity = VERT_CAP;
+    this.whiteCapacity = VERT_CAP;
     this.edgeCapacity = EDGE_CAP;
 
     const frontMat = new THREE.MeshPhysicalMaterial({
@@ -71,6 +73,19 @@ export class PaperMesh {
       vertexColors: true,
       envMapIntensity: 0.45,
     });
+    // 折叠过程中要藏印花的纸片（折角/锁鼻/再收角）：正反都画白纸。
+    // 折过 90° 的折角会朝镜头这侧倒，印花面正对低机位，几何上藏不住。
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0xf7f3ea),
+      normalMap: fiber.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughnessMap: fiber.roughnessMap,
+      roughness: 0.94,
+      metalness: 0,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      envMapIntensity: 0.45,
+    });
     const edgeMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xefe6d3),
       roughness: 0.95,
@@ -80,8 +95,9 @@ export class PaperMesh {
 
     this.front = new THREE.Mesh(this.geometry, frontMat);
     this.back = new THREE.Mesh(this.geometry, backMat);
+    this.white = new THREE.Mesh(this.whiteGeometry, whiteMat);
     this.edge = new THREE.Mesh(this.edgeGeometry, edgeMat);
-    for (const m of [this.front, this.back, this.edge]) {
+    for (const m of [this.front, this.back, this.white, this.edge]) {
       m.frustumCulled = false;
       m.castShadow = true;
       m.receiveShadow = true;
@@ -89,9 +105,11 @@ export class PaperMesh {
     }
     this.front.renderOrder = 0;
     this.back.renderOrder = 0;
+    this.white.renderOrder = 0;
     this.edge.renderOrder = 1;
     this.frontMat = frontMat;
     this.backMat = backMat;
+    this.whiteMat = whiteMat;
     this.edgeMat = edgeMat;
   }
 
@@ -105,16 +123,16 @@ export class PaperMesh {
     if (this._opacity === o) return;
     this._opacity = o;
     const transparent = o < 0.999;
-    for (const m of [this.frontMat, this.backMat, this.edgeMat]) {
+    for (const m of [this.frontMat, this.backMat, this.whiteMat, this.edgeMat]) {
       m.transparent = transparent;
       m.opacity = o;
       m.depthWrite = !transparent || o > 0.95;
     }
   }
 
-  /** 点击拾取用：正反面 + 边缘条一起算命中 */
+  /** 点击拾取用：正反面 + 白纸片 + 边缘条一起算命中 */
   pickTargets() {
-    return [this.front, this.back, this.edge];
+    return [this.front, this.back, this.white, this.edge];
   }
 
   update(faces, creaseAt) {
@@ -126,6 +144,13 @@ export class PaperMesh {
       grow(this.geometry, 'uv', this.capacity, 2);
       grow(this.geometry, 'normal', this.capacity, 3);
       grow(this.geometry, 'color', this.capacity, 3);
+    }
+    if (data.whiteCount > this.whiteCapacity) {
+      this.whiteCapacity = Math.ceil(data.whiteCount / 8192) * 8192 + 8192;
+      grow(this.whiteGeometry, 'position', this.whiteCapacity, 3);
+      grow(this.whiteGeometry, 'uv', this.whiteCapacity, 2);
+      grow(this.whiteGeometry, 'normal', this.whiteCapacity, 3);
+      grow(this.whiteGeometry, 'color', this.whiteCapacity, 3);
     }
     if (data.edgeCount > this.edgeCapacity) {
       this.edgeCapacity = Math.ceil(data.edgeCount / 8192) * 8192 + 8192;
@@ -151,6 +176,24 @@ export class PaperMesh {
     col.needsUpdate = true;
     this.geometry.setDrawRange(0, data.count);
 
+    const wpos = this.whiteGeometry.getAttribute('position');
+    const wuv = this.whiteGeometry.getAttribute('uv');
+    const wnor = this.whiteGeometry.getAttribute('normal');
+    const wcol = this.whiteGeometry.getAttribute('color');
+    wpos.array.set(data.whitePosition, 0);
+    wuv.array.set(data.whiteUv, 0);
+    wnor.array.set(data.whiteNormal, 0);
+    wcol.array.set(data.whiteColor, 0);
+    wpos.addUpdateRange(0, data.whiteCount * 3);
+    wuv.addUpdateRange(0, data.whiteCount * 2);
+    wnor.addUpdateRange(0, data.whiteCount * 3);
+    wcol.addUpdateRange(0, data.whiteCount * 3);
+    wpos.needsUpdate = true;
+    wuv.needsUpdate = true;
+    wnor.needsUpdate = true;
+    wcol.needsUpdate = true;
+    this.whiteGeometry.setDrawRange(0, data.whiteCount);
+
     const epos = this.edgeGeometry.getAttribute('position');
     const enor = this.edgeGeometry.getAttribute('normal');
     epos.array.set(data.edgePosition, 0);
@@ -161,6 +204,6 @@ export class PaperMesh {
     enor.needsUpdate = true;
     this.edgeGeometry.setDrawRange(0, data.edgeCount);
 
-    return { verts: data.count, edgeVerts: data.edgeCount };
+    return { verts: data.count, whiteVerts: data.whiteCount, edgeVerts: data.edgeCount };
   }
 }
