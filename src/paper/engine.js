@@ -401,39 +401,39 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       // 折起过程里镜头看到的是白纸背，照片不会提前露出来。
       //
       // 展翼要两片印花都朝镜头：合身时两层的印花朝向相反，而对称的 V 形要求两翼
-      // 绕翼根线异号折（θ 与 −θ）。同号折会让一片印花朝上、另一片翻进机身，
-      // 还会把一侧翼尖压到桌面下方——看过去像顶棚不像飞机。
+      // 绕翼根线异号折（+θ 与 −θ）。同号折会让两片落在同一侧：法线同向、位置一上
+      // 一下，读过去是顶棚/摊开的书，不是飞机（三种组合都实测过）。
+      // 成品角度：上反角是从龙骨平面量起的 dihedral，龙骨被 main.js 绕长轴立起来
+      // 之后两翼落在水平面上方 dihedral 的位置。折角 = π−β（β = π/2−dihedral），
+      // 即两翼各自越过纸面折到翼根线的**另一侧**、再抬起来——只有这一组能让两片
+      // 印花法线同时朝上、水平分量左右相反（实测世界法线 (±0.34, 0.9, ∓0.29)）。
+      // 两翼既然分在两侧，层号就不需要再做「翻过来那半整体下沉」——那套 drop 是
+      // 为同一侧重叠消 z-fighting 而加的，留着反而把右翼压到龙骨下面。
       const beta = Math.PI / 2 - R.dihedral;
-      const topAngle = Math.PI * fFold - (Math.PI - beta) * open;
-      const bottomAngle = -beta * open;
-
-      // 合身结束时压在最上面的是翻过来那半的白背（照片朝下）。展开成飞镖时，
-      // 这片翼翻上去，镜头重新看到的其实是下面那半的印花面——所以要把翻过来
-      // 那半整体沉到静止半之下：成品两翼才都是照片。
-      // 必须**跳变**不能渐变：层号是沿 z 的偏移，渐变时两层会在一段时间里逐帧
-      // 同层，屏幕空间上就是一片细条纹 z-fighting（实测 p≈0.855 白面上全是
-      // 横纹）。跳在翻盖转过垂直（fFold≥0.55）那一帧，此时立起来的翼正好遮住
-      // 大半接缝，翻出的印花也就成了「展翼才看到」的揭幕。
-      const flipS = fFold >= 0.55 ? 1 : 0;
-      if (flipS > 0) {
-        let aMax = -Infinity;
-        let bMin = Infinity;
-        for (const f of faces) {
-          const isFlippedHalf = f.tag === 'top';
-          for (const vt of f.verts) {
-            if (isFlippedHalf) aMax = Math.max(aMax, vt.level);
-            else bMin = Math.min(bMin, vt.level);
-          }
-        }
-        const drop = (bMin - 1 - aMax) * flipS;
-        for (const f of faces) {
-          if (f.tag !== 'top') continue;
-          for (const vt of f.verts) vt.level += drop;
-        }
-      }
+      const topAngle = Math.PI * fFold - beta * open;
+      const bottomAngle = -(Math.PI - beta) * open;
 
       faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isFlipped, tag: 'wingTop' });
-      faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isStatic });
+      faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isStatic, tag: 'wingBottom' });
+
+      // 龙骨（翼折线静止侧那一条）是两层「印花对印花」贴合的纸，两个外表面
+      // 本来就该是纸背。合身把翻过来那半整体沉到静止半之下后，龙骨处露出的是
+      // 下层的印花面（成品末视「龙骨上有一块照片」）。这条不靠改层序修：
+      // 龙骨整片走白纸通道，双面都按纸背画。
+      // 必须在两刀折完之后再标记：折之前有整片横跨翼根线的面（一条边在龙骨、
+      // 一条边在翼里），会被 allFixed 判成「不是龙骨」而漏掉；折完 clipHalf
+      // 都已经把静止侧那块切出来了。
+      for (const f of faces) {
+        // 两片翼折完都跨过折线落在「静止侧」（两边各自折过 90°），只看位置会把它们
+        // 误判成龙骨、整片打成白纸（实锤：静止翼 area 0.0099 被标成 pw=1 白面）。
+        // 两片都是折走的翼，按标签排除。
+        if (f.tag === 'wingTop' || f.tag === 'wingBottom') continue;
+        let allFixed = true;
+        for (const vt of f.verts) {
+          if (signedDist(vt.p, d.wing.a, d.wing.b, d.wing.side) > EPS) { allFixed = false; break; }
+        }
+        if (allFixed) f.pw = true;
+      }
     }
   }
 
@@ -494,6 +494,7 @@ export function buildPaperData(faces, creaseAt) {
   const photoBuf = { position, uv, normal, color };
   const whiteBuf = { position: whitePosition, uv: whiteUv, normal: whiteNormal, color: whiteColor };
 
+  const nInv = new THREE.Vector3();
   for (const face of faces) {
     if (face.verts.length < 3) continue;
     const n = faceNormal(face.verts);
@@ -504,6 +505,18 @@ export function buildPaperData(faces, creaseAt) {
       pushVert(buf, face.verts[0], n);
       pushVert(buf, face.verts[i], n);
       pushVert(buf, face.verts[i + 1], n);
+    }
+    // 白纸通道用单面材质 + 正反两套绕序（而不是 DoubleSide）：DoubleSide 的
+    // 背面着色法线是翻转的，阴影 normalBias 却按顶点法线推，采样会扎进自己
+    // 这层纸里——成品白纸上全是 1mm 网格状的阴影麻点（实测 receiveShadow=false
+    // 就干净）。单面材质没有背面片元，麻点随之消失，双面效果交给重复绕序补。
+    if (buf === whiteBuf) {
+      nInv.copy(n).negate();
+      for (let i = 1; i < face.verts.length - 1; i++) {
+        pushVert(buf, face.verts[0], nInv);
+        pushVert(buf, face.verts[i + 1], nInv);
+        pushVert(buf, face.verts[i], nInv);
+      }
     }
 
     // 不做纸边芯条：0.25mm 的侧带在这个视距下不足 1px，只会沿边沿抖出一串
