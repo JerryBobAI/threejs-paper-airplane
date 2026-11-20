@@ -189,10 +189,9 @@ async function init() {
   // 滑杆纸声：按真实拖动速率出，手停下来纸声跟着收
   let seekSound = { p: 0, t: performance.now() };
   const ui = createUI({
-    onFold: () => {
-      audio.tick();
-      startFold();
-    },
+    // 控件音效统一由 ui.js 的委托监听发出来（tap/hover/select/...），这里只转发
+    onUiSfx: (kind, arg) => audio.ui(kind, arg),
+    onFold: () => startFold(),
     onSeek: (p) => {
       const now = performance.now();
       const dt = Math.max(0.016, (now - seekSound.t) / 1000);
@@ -210,19 +209,12 @@ async function init() {
     },
     onUpload: (file) => handleUpload(file),
     onFit: (mode) => {
-      audio.tick();
       fitMode = mode;
       // 用当前这张（可能是用户上传的）重新裁切，别退回默认素材
       rebuildPrint(currentImg);
     },
-    onRetrieve: () => {
-      audio.tick();
-      retrieve();
-    },
-    onRefly: () => {
-      audio.tick();
-      refly();
-    },
+    onRetrieve: () => retrieve(),
+    onRefly: () => refly(),
     onRecipe: (id) => setRecipe(id),
     onSoundToggle: (on) => audio.setOn(on),
     onSoundVolume: (kind, v) => audio.setVolume(kind, v),

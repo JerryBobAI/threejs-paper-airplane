@@ -1,7 +1,10 @@
 // 轻量 UI：折法选择、进度轨、上传、状态文案
 import { RECIPES } from './paper/engine.js';
 
-export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe, onSoundToggle, onSoundVolume }) {
+export function createUI({
+  onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe,
+  onSoundToggle, onSoundVolume, onUiSfx,
+}) {
   const $ = (id) => document.getElementById(id);
   const dock = $('dock');
   const foldBtn = $('foldBtn');
@@ -36,20 +39,35 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   const touchFirst =
     window.matchMedia('(pointer: coarse)').matches ||
     (navigator.maxTouchPoints > 0 && window.innerWidth <= 820);
+  // 悬停音只在真有指针的设备上响：触屏的 pointerenter 是按下时补发的，会和 tap 撞在一起
+  const hoverable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // 所有控件音效都从这里出，统一走一个入口，方便集中限流和静音
+  const sfx = (kind, arg) => onUiSfx?.(kind, arg);
 
   const setRailFill = (p) => {
     rail.style.setProperty('--fill', `${(p * 100).toFixed(2)}%`);
   };
 
-  const markTicks = (p) => {
+  // 跨过一道折痕就点亮一个标签，同时补一声 stage——滑杆才有「一格一格」的手感。
+  // silent 用于程序化设进度（换折法、重建后回位），不该被当成用户在拖
+  let passedStages = 0;
+  const markTicks = (p, silent = false) => {
     const R = RECIPES[currentRecipe] || RECIPES.dart;
-    tickEls.forEach((el, i) => el.classList.toggle('on', p + 1e-6 >= (R.stages[i]?.end ?? 1)));
+    let passed = 0;
+    tickEls.forEach((el, i) => {
+      const on = p + 1e-6 >= (R.stages[i]?.end ?? 1);
+      el.classList.toggle('on', on);
+      if (on) passed++;
+    });
+    if (!silent && passed !== passedStages) sfx('stage', passed);
+    passedStages = passed;
   };
 
   const setProgress = (p) => {
     rail.value = String(Math.round(p * 1000));
     setRailFill(p);
-    markTicks(p);
+    markTicks(p, true);
   };
 
   let currentRecipe = 'dart';
@@ -158,21 +176,32 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   reflyBtn.addEventListener('click', () => onRefly());
 
   // ---- 声音：右上角按钮开小面板 ----
+  // 用 .open 而不是 [hidden]：面板要有淡入 + 上移的过渡，display 开关会把过渡整段跳过
+  const isSoundOpen = () => soundPanel.classList.contains('open');
   const openSound = (open) => {
-    soundPanel.hidden = !open;
+    if (open === isSoundOpen()) return;
+    soundPanel.classList.toggle('open', open);
     soundBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    sfx(open ? 'open' : 'close');
   };
-  soundBtn.addEventListener('click', () => openSound(soundPanel.hidden));
+  soundBtn.addEventListener('click', () => openSound(!isSoundOpen()));
   soundHint.addEventListener('click', () => {
     // 提示本身就是一次点击手势，audio 的常驻监听会顺手解锁
     openSound(true);
   });
   soundOn.addEventListener('click', () => onSoundToggle?.(soundOn.getAttribute('aria-checked') !== 'true'));
   const bindVol = (input, label, kind) => {
+    // 音量按 10% 一档发 step 声，连续拖动时才不会变成嗡鸣
+    let lastStep = Math.round(Number(input.value) / 10);
     input.addEventListener('input', () => {
       const v = Number(input.value) / 100;
       label.textContent = `${Math.round(v * 100)}%`;
       onSoundVolume?.(kind, v);
+      const step = Math.round(Number(input.value) / 10);
+      if (step !== lastStep) {
+        lastStep = step;
+        sfx('step');
+      }
     });
   };
   bindVol(volMusic, volMusicV, 'music');
@@ -182,7 +211,7 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   // 否则用户只是想关面板，镜头却被拖了一下
   let swallowUp = false;
   document.addEventListener('pointerdown', (e) => {
-    if (soundPanel.hidden) return;
+    if (!isSoundOpen()) return;
     if (soundPanel.contains(e.target) || soundBtn.contains(e.target)) return;
     openSound(false);
     if (e.target instanceof HTMLCanvasElement) {
@@ -197,11 +226,43 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
   }, true);
   // 面板开着时 Esc 只关面板，不能顺手触发场景快捷键
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !soundPanel.hidden) {
+    if (e.key === 'Escape' && isSoundOpen()) {
       openSound(false);
       e.stopImmediatePropagation();
     }
   }, true);
+
+  // ---- 控件音效：委托一层统一听，省得每个按钮自己挂一遍 ----
+  // pointerenter 不冒泡，用捕获阶段在 document 上收；点击用捕获是为了赶在
+  // 元素自己的 handler 之前发声，音画同步才不会慢半拍
+  // e.target 不一定有 closest：CDP 合成的点击、落在 document/svg 上的事件都可能没有
+  const clickable = (el) => (el && typeof el.closest === 'function' ? el.closest('button, .btn') : null);
+  document.addEventListener('click', (e) => {
+    const el = clickable(e.target);
+    if (!el || el.disabled || el.classList.contains('disabled')) return;
+    if (el.closest('input')) return;              // 滑杆/音量条自己发 step 声
+    // 这两个的点击已经有面板开合声/开关声，再叠一层 tap 会糊
+    if (el.id === 'soundBtn' || el.id === 'soundHint') return;
+    // 捕获阶段先于元素自身 handler：这里读到的 aria-checked 还是切换前的值，
+    // 关闭声也能在 mute 生效之前完整放完
+    const kind = el.id === 'soundOn'
+      ? (el.getAttribute('aria-checked') === 'true' ? 'toggleOff' : 'toggleOn')
+      : el.dataset.recipe ? 'select' : 'tap';
+    sfx(kind);
+    if (touchFirst && navigator.vibrate) navigator.vibrate(6);
+  }, true);
+
+  if (hoverable) {
+    let lastHover = 0;
+    document.addEventListener('pointerenter', (e) => {
+      const el = clickable(e.target);
+      if (!el || el.disabled || el.classList.contains('disabled')) return;
+      const now = performance.now();
+      if (now - lastHover < 40) return;          // 划过按钮时会一串一串地补发
+      lastHover = now;
+      sfx('hover');
+    }, true);
+  }
 
   const paintSound = (s) => {
     if (!s) return;
