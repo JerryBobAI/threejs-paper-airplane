@@ -463,26 +463,93 @@ export class PaperAudio {
     src.stop(t + 0.3);
   }
 
-  /** 按钮哒声：按项目整体音量压得很轻，不抢纸声 */
-  tick() {
-    if (!this._ready()) return;
+  /** 极短一音：振荡器 →（可选带通）→ 包络 → sfx 总线。delay 用来排两音列 */
+  _blip({ f0, f1 = f0, dur = 0.06, gain = 0.05, type = 'sine', bp = 0, q = 1, delay = 0 }) {
     const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1900, t);
-    osc.frequency.linearRampToValueAtTime(1100, t + 0.045);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1500;
-    bp.Q.value = 1.1;
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.05, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-    osc.connect(bp).connect(g).connect(this.sfxBus);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let head = osc;
+    if (bp) {
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = bp;
+      flt.Q.value = q;
+      head.connect(flt);
+      head = flt;
+    }
+    head.connect(g).connect(this.sfxBus);
     osc.start(t);
-    osc.stop(t + 0.06);
+    osc.stop(t + dur + 0.01);
+  }
+
+  /**
+   * 控件音：全部是几十毫秒的合成短音，音量压在纸声之下。
+   * 音高按动作语义挑——悬停最轻最高（只是碰到），点击是中频短促，
+   * 选折法是上行两音，开关是上/下行两音，滑杆跨折痕按序升调。
+   */
+  ui(kind, arg = 0) {
+    // 开声那一下 state.on 还是 false，不能走 _ready()，否则「打开声音」本身没声
+    const force = kind === 'toggleOn';
+    if (!this.ctx || (!this.state.on && !force)) return;
+    if (this.ctx.state !== 'running') this.unlock();
+    if (this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    if (!this._uiAt) this._uiAt = Object.create(null);
+    const gap = { hover: 0.05, step: 0.04, stage: 0.035 }[kind] || 0;
+    if (gap && now - (this._uiAt[kind] ?? -1) < gap) return;
+    this._uiAt[kind] = now;
+
+    switch (kind) {
+      case 'hover':
+        this._blip({ f0: 2560, dur: 0.016, gain: 0.014 });
+        break;
+      case 'tap':
+        this._blip({ f0: 1240, f1: 760, dur: 0.045, gain: 0.048, type: 'triangle', bp: 1500, q: 1.1 });
+        break;
+      // 换折法：上行两音，像翻到新的一页
+      case 'select':
+        this._blip({ f0: 880, dur: 0.05, gain: 0.042 });
+        this._blip({ f0: 1320, dur: 0.07, gain: 0.038, delay: 0.055 });
+        break;
+      // 面板：开是上行、关是下行，方向和位移一致
+      case 'open':
+        this._blip({ f0: 620, f1: 930, dur: 0.085, gain: 0.036 });
+        break;
+      case 'close':
+        this._blip({ f0: 930, f1: 620, dur: 0.08, gain: 0.032 });
+        break;
+      // 滑杆每跨一道折痕升半音，五道一轮
+      case 'stage': {
+        const f = 620 * 2 ** ((Math.max(0, arg | 0) % 5) / 12);
+        this._blip({ f0: f, dur: 0.09, gain: 0.04 });
+        break;
+      }
+      case 'step':
+        this._blip({ f0: 1480, dur: 0.022, gain: 0.02 });
+        break;
+      case 'toggleOn':
+        this._blip({ f0: 660, dur: 0.05, gain: 0.04 });
+        this._blip({ f0: 990, dur: 0.07, gain: 0.036, delay: 0.055 });
+        break;
+      case 'toggleOff':
+        this._blip({ f0: 990, dur: 0.05, gain: 0.04 });
+        this._blip({ f0: 660, dur: 0.07, gain: 0.036, delay: 0.055 });
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** 旧接口：按钮哒声，等同一次 tap */
+  tick() {
+    this.ui('tap');
   }
 
   /** QA 用：从总线读到的真实 RMS，验证「真的出声」而不是「元素在播」 */
