@@ -74,11 +74,13 @@ export const THEMES = {
 
 export const THEME_ORDER = ['desk', 'coast', 'dusk'];
 
+// 景片只画不读：不要开 willReadFrequently。开了之后画布退回 CPU 端，
+// 上传到 GPU 要先整张拷一遍，切背景时会在点击那一帧卡 200ms 以上
 function canvas2d(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return { c, ctx: c.getContext('2d', { willReadFrequently: true }) };
+  return { c, ctx: c.getContext('2d') };
 }
 
 // 海边：远处水平线落在窗洞中部，海面往下压深，地平线上一道太阳反光
