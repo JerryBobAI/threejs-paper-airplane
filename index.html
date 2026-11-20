@@ -26,7 +26,6 @@
     --ui: rgba(255, 250, 240, 0.96);
     --ui-soft: rgba(255, 250, 240, 0.72);
     --ui-faint: rgba(255, 250, 240, 0.54);
-    --amber: #e2a469;
     --shadow: 0 24px 64px rgba(30, 20, 12, 0.30), 0 2px 8px rgba(30, 20, 12, 0.12);
   }
 
@@ -72,46 +71,45 @@
 
   #ui > * { pointer-events: none; }
 
+  /* 标题也做成一块玻璃卡，和底栏三块同一套壳：白字、无衬线、三级对比
+     （标题纯白 600 → 副标 .55 → 正文 .72），不再用衬线大字压在桌面上 */
   .masthead {
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
-    max-width: 420px;
-    text-shadow: 0 1px 12px rgba(250, 244, 232, 0.55);
-  }
-
-  .masthead .rule {
-    width: 34px;
-    height: 1px;
-    margin-top: 13px;
-    background: var(--ink-faint);
-    flex: none;
+    align-self: flex-start;
+    max-width: min(430px, 88vw);
+    padding: 16px 22px 17px;
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-radius: 20px;
+    background: rgba(44, 37, 29, 0.42);
+    backdrop-filter: blur(28px) saturate(1.25);
+    -webkit-backdrop-filter: blur(28px) saturate(1.25);
+    box-shadow: 0 18px 48px rgba(30, 20, 12, 0.20), 0 2px 8px rgba(30, 20, 12, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 
   h1 {
     margin: 0;
-    font-family: Georgia, "Iowan Old Style", "Songti SC", serif;
-    font-weight: 400;
-    font-size: clamp(19px, 2.1vw, 26px);
-    letter-spacing: 0.14em;
+    font: 600 clamp(18px, 1.7vw, 21px)/1.4 -apple-system, system-ui, "PingFang SC", sans-serif;
+    letter-spacing: 0.08em;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   }
 
   h1 span {
     display: block;
-    margin-top: 6px;
-    font-family: "Helvetica Neue", Arial, sans-serif;
+    margin-top: 5px;
     font-size: 10px;
-    letter-spacing: 0.36em;
-    color: var(--ink-soft);
+    font-weight: 500;
+    letter-spacing: 0.3em;
+    color: rgba(255, 255, 255, 0.55);
     text-transform: uppercase;
   }
 
   .masthead p {
     margin: 10px 0 0;
-    font-size: 12px;
-    line-height: 1.8;
-    color: var(--ink-soft);
-    letter-spacing: 0.05em;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 0.02em;
   }
 
   /* 右上角声音：一个按钮 + 点开的小面板，不抢画面 */
@@ -147,7 +145,7 @@
     background: rgba(56, 48, 38, 0.72);
     border-color: var(--line-glass-2);
     box-shadow: 0 12px 30px rgba(20, 14, 8, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      0 0 0 4px rgba(226, 164, 105, 0.12);
+      0 0 0 4px rgba(255, 250, 240, 0.14);
   }
 
   #soundBtn:active { transform: translateY(1px) scale(0.96); }
@@ -257,8 +255,13 @@
   }
 
   #soundOn[aria-checked="true"] .pill {
-    background: var(--amber);
-    border-color: var(--amber);
+    background: var(--paper-strong);
+    border-color: rgba(255, 255, 255, 0.62);
+  }
+
+  #soundOn[aria-checked="true"] .pill i {
+    background: var(--ink);
+    box-shadow: 0 1px 3px rgba(20, 14, 8, 0.5);
   }
 
   #soundOn[aria-checked="true"] .pill i { transform: translateX(13px); }
@@ -294,33 +297,37 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 底栏 = still-alive 的卡片，但玻璃更薄：书桌是亮米色，压太深会像一块石板，
-     所以只留一层灰墨，靠 blur + 内高光把控件托住。
-     布局按三段分：左下折法 / 中下进度 / 右下操作 */
+  /* 底栏拆成三块独立的玻璃卡：左下折法 / 中下进度 / 右下操作。
+     外层只负责摆位，自己不铺底色，中间才空得出来 */
   .dock {
-    pointer-events: auto;
-    align-self: center;
-    width: min(1080px, 94vw);
-    padding: 14px 22px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    border-radius: 24px;
-    background: rgba(44, 37, 29, 0.42);
-    backdrop-filter: blur(30px) saturate(1.2);
-    -webkit-backdrop-filter: blur(30px) saturate(1.2);
-    box-shadow: 0 18px 48px rgba(30, 20, 12, 0.20), 0 2px 8px rgba(30, 20, 12, 0.10),
-      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    pointer-events: none;
+    align-self: stretch;
     display: grid;
-    grid-template-columns: auto minmax(200px, 1fr) auto;
+    grid-template-columns: auto 1fr auto;
     grid-template-areas: "styles rail row";
-    align-items: center;
-    gap: 6px 26px;
+    align-items: end;
+    gap: 14px;
     transition: opacity 0.35s ease, transform 0.35s ease;
   }
 
   .dock.hidden {
     opacity: 0;
     transform: translateY(12px);
-    pointer-events: none;
+  }
+
+  .dock.hidden > * { pointer-events: none; }
+
+  /* 三块共用的玻璃壳。书桌是亮米色，所以玻璃压得很薄（.42），
+     靠 blur + 内高光 + 外投影托住，别做成一块石板 */
+  .styles, .rail-wrap, .row {
+    pointer-events: auto;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 20px;
+    background: rgba(44, 37, 29, 0.42);
+    backdrop-filter: blur(30px) saturate(1.2);
+    -webkit-backdrop-filter: blur(30px) saturate(1.2);
+    box-shadow: 0 18px 48px rgba(30, 20, 12, 0.20), 0 2px 8px rgba(30, 20, 12, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 
   .row {
@@ -328,8 +335,9 @@
     justify-self: end;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: nowrap;
+    padding: 7px 10px;
   }
 
   /* 胶囊控件：琥珀色图标/文字压在半透明白片上，悬停提亮 + 投影抬起，
@@ -383,23 +391,18 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 30px rgba(10, 6, 2, 0.34);
   }
 
-  /* 选中态：琥珀色描边 + 极淡琥珀底，和开关 ON 的颜色对齐 */
+  /* 选中态就用纸白填充：整块控件里只有「当前这一项」是亮的，
+     不再掺橙色——玻璃上出现两种强调色会互相打架 */
   button[aria-pressed="true"] {
-    background: rgba(226, 164, 105, 0.16);
-    border-color: rgba(226, 164, 105, 0.55);
-    color: #ffd7ae;
+    background: var(--paper-strong);
+    color: var(--ink);
+    border-color: rgba(255, 255, 255, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px rgba(10, 6, 2, 0.24);
   }
 
   button[aria-pressed="true"]:hover {
-    background: rgba(226, 164, 105, 0.24);
-    border-color: rgba(226, 164, 105, 0.75);
-  }
-
-  /* primary 同时被按下（折成飞机）时保持纸色，不能被琥珀规则盖掉 */
-  button.primary[aria-pressed="true"] {
-    background: var(--paper-strong);
-    border-color: rgba(255, 255, 255, 0.55);
-    color: var(--ink);
+    background: #fffdf6;
+    border-color: rgba(255, 255, 255, 0.8);
   }
 
   button:disabled, .btn.disabled {
@@ -409,10 +412,13 @@
 
   .rail-wrap {
     grid-area: rail;
+    justify-self: center;
+    width: min(460px, 100%);
     display: flex;
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    padding: 10px 18px 11px;
   }
 
   input[type="range"] {
@@ -429,7 +435,7 @@
   input[type="range"]::-webkit-slider-runnable-track {
     height: 3px;
     border-radius: 999px;
-    background: linear-gradient(90deg, var(--amber) var(--fill, 0%), rgba(255, 250, 240, 0.30) var(--fill, 0%));
+    background: linear-gradient(90deg, rgba(255, 250, 240, 0.94) var(--fill, 0%), rgba(255, 250, 240, 0.28) var(--fill, 0%));
   }
 
   input[type="range"]::-moz-range-track {
@@ -441,7 +447,7 @@
   input[type="range"]::-moz-range-progress {
     height: 3px;
     border-radius: 999px;
-    background: var(--amber);
+    background: rgba(255, 250, 240, 0.94);
   }
 
   input[type="range"]::-webkit-slider-thumb {
@@ -459,7 +465,7 @@
 
   input[type="range"]:active::-webkit-slider-thumb {
     transform: scale(1.18);
-    box-shadow: 0 2px 12px rgba(10, 6, 2, 0.5), 0 0 0 6px rgba(226, 164, 105, 0.16);
+    box-shadow: 0 2px 12px rgba(10, 6, 2, 0.5), 0 0 0 6px rgba(255, 250, 240, 0.18);
   }
 
   input[type="range"]::-moz-range-thumb {
@@ -489,7 +495,7 @@
 
   .ticks span.on {
     color: var(--ui);
-    text-shadow: 0 0 12px rgba(226, 164, 105, 0.45);
+    text-shadow: 0 0 10px rgba(255, 250, 240, 0.55);
     animation: tickPop 0.34s cubic-bezier(0.3, 1.4, 0.5, 1);
   }
 
@@ -508,17 +514,16 @@
     color: var(--ui-soft);
     transition: color 0.2s ease;
     text-shadow: 0 1px 3px rgba(28, 18, 8, 0.4);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .styles {
     grid-area: styles;
+    justify-self: start;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: nowrap;
+    padding: 7px 10px;
   }
 
   .styles .cap {
@@ -535,8 +540,10 @@
     letter-spacing: 0.06em;
   }
 
+  /* 撑满整行，底栏三段才能一左一右贴到屏幕边；.away / #toast 都是
+     相对它定位的绝对值元素，不受拉伸影响 */
   .footer {
-    align-self: center;
+    align-self: stretch;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -634,23 +641,26 @@
   /* 三段式放不下时退回竖排：折法 → 操作 → 进度（进度留最后，滑杆要独占一行好拖） */
   @media (max-width: 900px) {
     .dock {
-      width: 94vw;
       grid-template-columns: 1fr;
       grid-template-areas: "styles" "row" "rail";
-      gap: 12px;
-      padding: 14px 16px;
-      border-radius: 20px;
+      gap: 10px;
     }
-    .row { justify-self: start; flex-wrap: wrap; }
+    .styles, .rail-wrap, .row {
+      justify-self: stretch;
+      width: auto;
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+    .row { flex-wrap: wrap; }
     .styles { flex-wrap: wrap; }
-    .hint { white-space: normal; overflow: visible; }
   }
 
   @media (max-width: 720px) {
     #ui { padding: 18px 14px 16px; }
+    .masthead { padding: 12px 16px 13px; border-radius: 16px; }
     .masthead p { display: none; }
-    .masthead .rule { display: none; }
-    .dock { width: 94vw; padding: 13px 14px 12px; border-radius: 20px; }
+    .dock { gap: 8px; }
+    .styles, .rail-wrap, .row { padding-left: 10px; padding-right: 10px; }
     button, .btn { padding: 8px 12px; font-size: 11.5px; }
     .sound { top: 14px; right: 14px; }
   }
@@ -668,11 +678,8 @@
 
 <div id="ui">
   <header class="masthead">
-    <div class="rule"></div>
-    <div>
-      <h1>纸飞机<span>Paper Airplane</span></h1>
-      <p>一张照片折成一架纸飞机。<br>午后，窗边，纸上的一次远行。</p>
-    </div>
+    <h1>纸飞机<span>Paper Airplane</span></h1>
+    <p>一张照片折成一架纸飞机。<br>午后，窗边，纸上的一次远行。</p>
   </header>
 
   <div class="sound" id="sound">
