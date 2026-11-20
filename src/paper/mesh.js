@@ -60,24 +60,10 @@ export class PaperMesh {
       vertexColors: true,
       envMapIntensity: 0.55,
     });
-    // 相纸只印一面：纸背是白纸底，只有纤维和折痕，不挂印花。
-    // 折法（见 engine.js 的「合身」山折）保证印花面留在成品朝外的一侧。
-    const backMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0xf7f3ea),
-      normalMap: fiber.normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughnessMap: fiber.roughnessMap,
-      roughness: 0.94,
-      metalness: 0,
-      side: THREE.BackSide,
-      vertexColors: true,
-      envMapIntensity: 0.45,
-    });
-    // 折叠过程中要藏印花的纸片（折角/锁鼻/再收角）+ 龙骨：正反都画白纸。
-    // 折过 90° 的折角会朝镜头这侧倒，印花面正对低机位，几何上藏不住。
-    // 必须用 FrontSide：DoubleSide 的背面片元着色法线是翻的，阴影 normalBias
-    // 却按顶点法线推，会在这层纸上打出 1mm 网格状的阴影麻点。双面靠白纸缓冲
-    // 里正反两套绕序（见 engine.js 的 buildPaperData）实现。
+    // 相纸只印一面：纸背是白纸底，只有纤维和折痕，不挂印花。纸背不是单独的
+    // BackSide 材质，而是白纸网格里那套反绕序三角形（见 engine.js 的
+    // buildPaperData）——BackSide / DoubleSide 的背面片元着色法线是翻的，
+    // 阴影 normalBias 却按顶点法线推，会在这层纸上打出 1mm 网格状的阴影麻点。
     const whiteMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xf7f3ea),
       normalMap: fiber.normalMap,
@@ -97,23 +83,24 @@ export class PaperMesh {
     });
 
     this.front = new THREE.Mesh(this.geometry, frontMat);
-    this.back = new THREE.Mesh(this.geometry, backMat);
     this.white = new THREE.Mesh(this.whiteGeometry, whiteMat);
     this.edge = new THREE.Mesh(this.edgeGeometry, edgeMat);
-    for (const m of [this.front, this.back, this.white, this.edge]) {
+    for (const m of [this.front, this.white, this.edge]) {
       m.frustumCulled = false;
       m.castShadow = true;
       m.receiveShadow = true;
       this.group.add(m);
     }
     this.front.renderOrder = 0;
-    this.back.renderOrder = 0;
     this.white.renderOrder = 0;
     this.edge.renderOrder = 1;
     this.frontMat = frontMat;
-    this.backMat = backMat;
     this.whiteMat = whiteMat;
     this.edgeMat = edgeMat;
+    // 旧接口别名：纸背就是白纸网格的另一半绕序，QA / 探针脚本按 back 取
+    // 「非印花面」时仍然能拿到对象（paper.back === paper.white）。
+    this.back = this.white;
+    this.backMat = whiteMat;
   }
 
   setPrintTexture(tex) {
@@ -126,16 +113,16 @@ export class PaperMesh {
     if (this._opacity === o) return;
     this._opacity = o;
     const transparent = o < 0.999;
-    for (const m of [this.frontMat, this.backMat, this.whiteMat, this.edgeMat]) {
+    for (const m of [this.frontMat, this.whiteMat, this.edgeMat]) {
       m.transparent = transparent;
       m.opacity = o;
       m.depthWrite = !transparent || o > 0.95;
     }
   }
 
-  /** 点击拾取用：正反面 + 白纸片 + 边缘条一起算命中 */
+  /** 点击拾取用：印花面 + 纸背面 + 边缘条一起算命中 */
   pickTargets() {
-    return [this.front, this.back, this.white, this.edge];
+    return [this.front, this.white, this.edge];
   }
 
   update(faces, creaseAt) {
