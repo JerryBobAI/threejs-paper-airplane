@@ -219,23 +219,28 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, leve
         vt.level += levelShift;
       }
     }
-    out.push({ verts: band, tag, flap: flags.flap });
+    out.push({ verts: band, tag, pw: flags.pw, flap: flags.flap });
   }
 }
 
 // 折角 / 锁鼻 / 再收角：都是「把这一片折到纸堆上面」的折。
-// 移动侧的层号要抬到**静止侧现有最高层之上**，不能一律 +1：锁鼻折过去的是一片
-// 已经压在两个折角层（层号 1）上的纸，再 +1 只到 1，正好和底下的折角层同层号，
-// 两层间距 0 → 深度冲突马赛克。按 fx+1 抬，保证严格高于对面那一叠。
-// 印花/白纸不再在这里断言：几何 + 正反面材质本身就能算对（见 mesh.js 的
-// front/back 双材质），pw 那种「整片面强制白」的规则会在 90° 处闪一次色，而且
-// 每加一折就要重判一次，已经从这张规则表上长出过三处互相矛盾的投诉。
-function foldFlap(faces, def, angle, tag = 'flap') {
-  const { fx } = sideLevelMax(faces, def);
+// 层号要抬到**整叠纸的最高层之上**，不能按静止侧取 max：左右两个折角是先后折的，
+// 按静止侧取 max 时右折角会看见左折角已经抬到 1，于是右折角比左折角高一层，
+// 对称的一对折角在层号上错开（实测 p=0.45 镜像面对 7 层 vs 4 层、10 层 vs 6 层），
+// 折到中线附近谁压谁就由先后顺序决定——用户看到的「左边照片、右边白纸」。
+// 所以对称的一对折必须在折之前算好同一个 lift 传进来（见 buildSheet）。
+//
+// pw（plain white）：折过 90° 之后整片按白纸渲染，正反两面都是纸背。单面印刷的
+// 相纸折起来那一面，用户要看到的是白背；只靠几何绕序的话，90°~180° 这段印花面
+// 仍然朝着低机位（相机在上方、折角朝镜头倒），会整片露出照片（实测 p=0.315
+// 锁鼻三角整片蓝天）。90° 时折角侧立、投影面积为零，切换看不见。
+function foldFlap(faces, def, angle, opts = {}) {
+  const lift = opts.lift != null ? opts.lift : maxLevel(faces) + 1;
   return foldSheet(faces, def, angle, {
-    levelShift: fx + 1,
+    levelShift: lift,
+    pw: Math.abs(angle) > Math.PI / 2,
     flap: true,
-    tag,
+    tag: opts.tag || 'flap',
   });
 }
 
@@ -261,7 +266,7 @@ function sideLevelMax(faces, def) {
  * opts.select: 只折满足条件的面（用于只折上层的机翼）
  */
 export function foldSheet(faces, def, angle, opts = {}) {
-  const { radius = PAPER.CREASE_R, levelShift = 0, levelFlip = null, select = null, tag = undefined, flap = undefined } = opts;
+  const { radius = PAPER.CREASE_R, levelShift = 0, levelFlip = null, select = null, tag = undefined, pw = undefined, flap = undefined } = opts;
   const { a, b, side } = def;
   if (Math.abs(angle) < 1e-7) return faces;
 
@@ -300,9 +305,12 @@ export function foldSheet(faces, def, angle, opts = {}) {
       out.push(f);
       continue;
     }
-    // 整片移动时沿用面自己的标记（flap 只用来记录「这片是折角层」，
-    // 渲染材质不再按它区分——正反面由几何绕序决定）
-    const flags = { flap: flap !== undefined ? flap : f.flap };
+    // pw 是粘性的：已经折过 90° 的折角层，再被合身/展翼带着转也不会把印花亮回来。
+    // 它表达的是「这片纸的印花永远朝里」，不是某一时刻的渲染开关。
+    const flags = {
+      pw: (pw !== undefined ? pw : false) || f.pw === true,
+      flap: flap !== undefined ? flap : f.flap,
+    };
     const faceTag = tag !== undefined ? tag : f.tag;
     if (!anyFixed) {
       foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, levelFlip, faceTag, flags, out);
@@ -311,7 +319,7 @@ export function foldSheet(faces, def, angle, opts = {}) {
     const fixed = clipHalf(f.verts, dists, false);
     const moving = clipHalf(f.verts, dists, true);
     // 固定侧不改标记：它没被折，印花还是它自己的
-    if (fixed) out.push({ verts: fixed, tag: f.tag, flap: f.flap });
+    if (fixed) out.push({ verts: fixed, tag: f.tag, pw: f.pw, flap: f.flap });
     if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, levelFlip, faceTag, flags, out);
   }
   return out;
@@ -355,8 +363,11 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   // 1. 两顶角折向中线
   const tCorner = stageProgress(R, 'corner', p);
   if (tCorner > 0) {
-    faces = foldFlap(faces, d.cornerL, Math.PI * tCorner);
-    faces = foldFlap(faces, d.cornerR, Math.PI * tCorner);
+    // 一对镜像折共用同一个 lift：分两次各自取 max 会让右折角比左折角高一层，
+    // 折到中线附近谁压谁由先后顺序决定（左右不对称的根因）。
+    const lift = maxLevel(faces) + 1;
+    faces = foldFlap(faces, d.cornerL, Math.PI * tCorner, { lift });
+    faces = foldFlap(faces, d.cornerR, Math.PI * tCorner, { lift });
   }
 
   // 2. 顶部三角向下折（锁鼻）
@@ -368,8 +379,9 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   // 3. 新顶角第二次折向中线（滑翔机没有这一折）
   const tCorner2 = stageProgress(R, 'corner2', p);
   if (tCorner2 > 0) {
-    faces = foldFlap(faces, d.corner2L, Math.PI * tCorner2);
-    faces = foldFlap(faces, d.corner2R, Math.PI * tCorner2);
+    const lift = maxLevel(faces) + 1;
+    faces = foldFlap(faces, d.corner2L, Math.PI * tCorner2, { lift });
+    faces = foldFlap(faces, d.corner2R, Math.PI * tCorner2, { lift });
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
@@ -414,17 +426,31 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       // 两翼既然分在两侧，层号就不需要再做「翻过来那半整体下沉」——那套 drop 是
       // 为同一侧重叠消 z-fighting 而加的，留着反而把右翼压到龙骨下面。
       const beta = Math.PI / 2 - R.dihedral;
-      const topAngle = Math.PI * fFold - beta * open;
-      const bottomAngle = -(Math.PI - beta) * open;
+      const topAngle = Math.PI * fFold - (Math.PI - beta) * open;
+      const bottomAngle = -beta * open;
 
-      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isFlipped, tag: 'wingTop' });
-      faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isStatic, tag: 'wingBottom' });
+      // 两片翼是同一个折线的一对镜像折，同样必须共用 lift（先后各取一次 max
+      // 会让第二片翼高一层，两翼贴合时左右深浅不一致）。
+      const wingLift = maxLevel(faces) + 1;
+      faces = foldSheet(faces, d.wing, topAngle, { levelShift: wingLift, select: isFlipped, tag: 'wingTop' });
+      faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: wingLift, select: isStatic, tag: 'wingBottom' });
 
       // 龙骨（翼折线静止侧那一条）是两层「印花对印花」贴合，外表面本该是纸背。
-      // 这一点由层序自动成立：合身把翻过来那半整叠压到静止半之上（levelFlip），
-      // 龙骨处朝上的就是那半的纸背，材质按绕序自己画白。旧版在这里整片打 pw
-      // （强制白纸通道）是给「翻过来那半被压到下面」的层序错误打补丁——层序修好
-      // 之后这条规则会把龙骨两侧一起刷白，连龙骨底面（本该是照片的那面）也盖掉。
+      // 只靠层序只做对一半：合身之后朝上的那层确实是纸背，但龙骨是竖起来的窄条，
+      // 侧面仍会露出一条印花（实测成品机头正面是照片）。用户对成品的要求是
+      // 「两翼印花、机头/龙骨白纸」，所以折完两翼后把静止侧整片打上 pw。
+      //
+      // 排除两片翼：它们折过 90° 后也落在「静止侧」，按位置判断会被误标成龙骨
+      // （实锤：静止翼 0.0099㎡ 被刷白）。必须在两刀折完之后标，否则横跨翼根线的
+      // 面会被判成「不是龙骨」漏掉——折完 clipHalf 已经把静止侧切出来了。
+      for (const f of faces) {
+        if (f.tag === 'wingTop' || f.tag === 'wingBottom') continue;
+        let allFixed = true;
+        for (const vt of f.verts) {
+          if (signedDist(vt.p, d.wing.a, d.wing.b, d.wing.side) > EPS) { allFixed = false; break; }
+        }
+        if (allFixed) f.pw = true;
+      }
     }
   }
 
@@ -454,8 +480,9 @@ function edgeKey(a, b) {
 /**
  * 把面数据压成渲染缓冲。creaseAt(u,v) 返回 0..1 的折痕强度（用于顶点级别的折痕压暗）。
  * 相纸只印一面：每片三角形都压两遍——原绕序进 photo 通道（印花），反绕序 +
- * 反法线进 white 通道（纸背）。两面都由 FrontSide 材质画，谁朝镜头就显示谁，
- * 不再有任何「按面标记强制白」的覆盖规则。
+ * 反法线进 white 通道（纸背）。两面都由 FrontSide 材质画，谁朝镜头就显示谁。
+ * 唯一的覆盖是 face.pw：折过去超过 90° 的折角、成品龙骨整片不印，两个绕序都进
+ * white 通道——单面印刷的纸折起来，朝外那面本来就该是白的。
  * 返回 {position, uv, normal, color, whitePosition, whiteUv, whiteNormal, whiteColor,
  *       count, whiteCount, edgePosition, edgeNormal, edgeCount}
  */
@@ -492,11 +519,13 @@ export function buildPaperData(faces, creaseAt) {
     const n = faceNormal(face.verts);
     if (!n) continue;
 
-    // 印花面：原绕序
+    // 印花面：原绕序。打了 pw 的整片（90° 之后折过去的那几层、龙骨）不印，直接
+    // 走白纸通道，正反两面都是纸背——单面印刷的纸折起来，朝外那面就该是白的。
+    const buf = face.pw ? whiteBuf : photoBuf;
     for (let i = 1; i < face.verts.length - 1; i++) {
-      pushVert(photoBuf, face.verts[0], n);
-      pushVert(photoBuf, face.verts[i], n);
-      pushVert(photoBuf, face.verts[i + 1], n);
+      pushVert(buf, face.verts[0], n);
+      pushVert(buf, face.verts[i], n);
+      pushVert(buf, face.verts[i + 1], n);
     }
     // 纸背：同一片三角形反绕序 + 反法线，走独立的白纸网格。不用 BackSide /
     // DoubleSide 材质——那两种都会让背面片元的着色法线翻向，而阴影

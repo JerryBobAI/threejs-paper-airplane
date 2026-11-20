@@ -153,6 +153,20 @@ async function init() {
     // 展翼的同时整机绕长轴滚 90°：龙骨立起来，双翼水平展开
     const open = wingOpen(RECIPES[recipeId], progress);
     paper.group.rotation.y = (open * Math.PI) / 2;
+    // 落桌高度按纸张真实最低点算：成品上反角把翼尖压到桌面以下 7.5mm，
+    // 不抬起来的话翼尖会穿进桌板（用户实锤「机翼陷进去」）。纸是躺在桌上的，
+    // 最低点永远贴着桌面，所以整张纸随折叠抬降——而不是让一半扎进木头里。
+    const th = (open * Math.PI) / 2;
+    const sinT = Math.sin(th);
+    const cosT = Math.cos(th);
+    let minH = Infinity;
+    for (const f of faces) {
+      for (const vt of f.verts) {
+        const h = -vt.p.x * sinT + (vt.p.z + vt.level * PAPER.GAP) * cosT;
+        if (h < minH) minH = h;
+      }
+    }
+    if (Number.isFinite(minH)) paperGroup.position.y = 0.0008 - minH;
     const [sx, sz] = parkedShift(open);
     paperGroup.position.x = sx;
     paperGroup.position.z = sz;
