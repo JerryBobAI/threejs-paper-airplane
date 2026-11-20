@@ -118,7 +118,7 @@ export class CameraRig {
       this._followLook.copy(this.baseTarget).lerp(planePos, 0.32 + 0.46 * follow);
       this._desiredLook.copy(this._followLook).lerp(this._awayLook, e * 0.9);
     } else if (mode === 'away') {
-      // 停在放飞机位上：窗外还看得见那一小点，退回桌面取景会把它藏掉
+      // 停在送它飞走的机位上（纸已淡出，画面只剩窗外的绿意与空桌）
       this._flying = false;
       this._desiredPos.copy(this._awayPos);
       this._desiredLook.copy(this._awayLook);
