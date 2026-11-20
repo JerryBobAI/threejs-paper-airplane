@@ -11,6 +11,7 @@ import { PaperMesh } from './paper/mesh.js';
 import { buildEnvironment } from './scene/env.js';
 import { buildRoom } from './scene/room.js';
 import { buildDust } from './scene/dust.js';
+import { THEMES } from './scene/themes.js';
 import { Pipeline } from './render/pipeline.js';
 import { CameraRig } from './camera.js';
 import { Interaction } from './interact.js';
@@ -66,11 +67,21 @@ async function init() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe8dcc6);
 
-  const envMap = buildEnvironment(renderer);
-  const room = buildRoom(scene, envMap);
+  // 背景：URL 优先（?bg=coast 给分享/QA 用），其次上次的选择
+  const savedTheme = localStorage.getItem('paper-theme');
+  let themeId = THEMES[params.get('bg')]
+    ? params.get('bg')
+    : THEMES[savedTheme]
+      ? savedTheme
+      : 'desk';
+  const T0 = THEMES[themeId];
+  scene.background = new THREE.Color(T0.background);
+
+  let envRT = buildEnvironment(renderer, themeId);
+  const room = buildRoom(scene, envRT.texture, themeId);
   const dust = buildDust();
+  dust.setMood(T0.dust, T0.dustColor);
   scene.add(dust.points);
 
   const rig = new CameraRig(spec);
@@ -218,9 +229,28 @@ async function init() {
     onRecipe: (id) => setRecipe(id),
     onSoundToggle: (on) => audio.setOn(on),
     onSoundVolume: (kind, v) => audio.setVolume(kind, v),
+    onTheme: (id) => setTheme(id),
   });
   ui.setRecipe(recipeId);
+  ui.setTheme(themeId);
   window.__recipe = recipeId;
+  window.__theme = themeId;
+
+  // 换背景：材质与灯光参数由 room 改，环境反射要重建一次 PMREM（几十毫秒）
+  function setTheme(id) {
+    const T = THEMES[id];
+    if (!T || id === themeId) return;
+    themeId = id;
+    room.setTheme(id);
+    const old = envRT;
+    envRT = buildEnvironment(renderer, id);
+    scene.environment = envRT.texture;
+    old?.dispose();
+    dust.setMood(T.dust, T.dustColor);
+    localStorage.setItem('paper-theme', id);
+    ui.setTheme(id);
+    window.__theme = id;
+  }
 
   const audio = new PaperAudio({ onChange: (s) => ui.paintSound(s) });
   ui.paintSound(audio.snapshot());
@@ -504,6 +534,10 @@ async function init() {
     startFold,
     launch,
     setRecipe,
+    setTheme,
+    get theme() {
+      return themeId;
+    },
     hitPlane,
     // QA 用：纸飞机的屏幕坐标（点击放飞前要落在它身上）
     planeScreen() {

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import {
   makeWoodTextures,
   makePlasterTexture,
-  makeOutsideTexture,
   makeContactShadow,
 } from '../paper/texture.js';
+import { THEMES, makeOutsideTexture } from './themes.js';
 
 const TABLE = { w: 1.2, d: 1.0, t: 0.035 };
 // 窗在书桌正后方（-z），相机从 +z 看纸，窗外绿意落在画面背景
@@ -85,24 +85,26 @@ function makeLightPatchTexture() {
   return tex;
 }
 
-export function buildRoom(scene, envMap) {
+export function buildRoom(scene, envMap, themeId = 'desk') {
+  const T0 = THEMES[themeId] || THEMES.desk;
   const wood = makeWoodTextures();
   const plaster = makePlasterTexture();
-  const outside = makeOutsideTexture();
+  const outside = makeOutsideTexture(T0.id);
 
   const deskMat = new THREE.MeshStandardMaterial({
     map: wood.map,
     roughnessMap: wood.roughnessMap,
+    color: new THREE.Color(T0.deskTint),
     roughness: 0.62,
     metalness: 0,
-    envMapIntensity: 0.5,
+    envMapIntensity: T0.deskEnv,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: plaster,
-    color: new THREE.Color(0xf2ecdf),
+    color: new THREE.Color(T0.wall),
     roughness: 0.94,
     metalness: 0,
-    envMapIntensity: 0.35,
+    envMapIntensity: T0.wallEnv,
   });
   const frameMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0xefe8da),
@@ -250,6 +252,7 @@ export function buildRoom(scene, envMap) {
   // 窗光落在地上的一点暖色
   const patchMat = new THREE.MeshBasicMaterial({
     map: makeLightPatchTexture(),
+    color: new THREE.Color(T0.patch),
     transparent: true,
     opacity: 0.32,
     depthWrite: false,
@@ -261,9 +264,9 @@ export function buildRoom(scene, envMap) {
   patch.material.opacity = 0.12;
   scene.add(patch);
 
-  // 光照：午后低阳从窗外斜射进来（窗在纸后方，逆光）
-  const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.93, 0.84), 2.7);
-  sun.position.set(-0.1, 1.35, -1.6);
+  // 光照：主题决定色温与角度（窗在纸后方，逆光）
+  const sun = new THREE.DirectionalLight(new THREE.Color(T0.sun.color), T0.sun.intensity);
+  sun.position.set(...T0.sun.pos);
   sun.target.position.set(0, 0, 0.05);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -280,14 +283,39 @@ export function buildRoom(scene, envMap) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xfff2dc, 0x6b4f3a, 0.5);
+  const hemi = new THREE.HemisphereLight(T0.hemi.sky, T0.hemi.ground, T0.hemi.intensity);
   scene.add(hemi);
 
-  const fill = new THREE.DirectionalLight(new THREE.Color(1.0, 0.94, 0.86), 0.45);
+  const fill = new THREE.DirectionalLight(new THREE.Color(T0.fill.color), T0.fill.intensity);
   fill.position.set(-0.6, 0.9, 1.4);
   scene.add(fill);
 
   scene.environment = envMap;
+
+  // 换背景：只改参数不重建几何。envMap 由 main.js 按主题重建后写回 scene.environment
+  function setTheme(id) {
+    const T = THEMES[id] || THEMES.desk;
+    if (scene.background && scene.background.isColor) scene.background.setHex(T.background);
+    wallMat.color.setHex(T.wall);
+    deskMat.color.setHex(T.deskTint);
+    deskMat.envMapIntensity = T.deskEnv;
+    wallMat.envMapIntensity = T.wallEnv;
+    sun.color.setHex(T.sun.color);
+    sun.intensity = T.sun.intensity;
+    sun.position.set(...T.sun.pos);
+    hemi.color.setHex(T.hemi.sky);
+    hemi.groundColor.setHex(T.hemi.ground);
+    hemi.intensity = T.hemi.intensity;
+    fill.color.setHex(T.fill.color);
+    fill.intensity = T.fill.intensity;
+    patchMat.color.setHex(T.patch);
+    const tex = makeOutsideTexture(T.id);
+    if (outMat.map !== tex) {
+      outMat.map = tex;
+      outMat.needsUpdate = true;
+    }
+    return T;
+  }
 
   return {
     sun,
@@ -298,5 +326,6 @@ export function buildRoom(scene, envMap) {
     lightPatch: patch,
     windowRect: WIN,
     tableRect: TABLE,
+    setTheme,
   };
 }

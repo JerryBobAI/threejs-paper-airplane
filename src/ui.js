@@ -3,7 +3,7 @@ import { RECIPES } from './paper/engine.js';
 
 export function createUI({
   onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe,
-  onSoundToggle, onSoundVolume, onUiSfx,
+  onSoundToggle, onSoundVolume, onTheme, onUiSfx,
 }) {
   const $ = (id) => document.getElementById(id);
   const dock = $('dock');
@@ -30,6 +30,13 @@ export function createUI({
   const volSfx = $('volSfx');
   const volMusicV = $('volMusicV');
   const volSfxV = $('volSfxV');
+  // 设置面板的两页：声音 / 背景
+  const tabSound = $('tabSound');
+  const tabBg = $('tabBg');
+  const paneSound = $('paneSound');
+  const paneBg = $('paneBg');
+  const bgList = $('bgList');
+  const themeBtns = bgList ? [...bgList.querySelectorAll('button[data-theme]')] : [];
 
   let state = 'photo';
   let fit = 'cover';
@@ -181,6 +188,7 @@ export function createUI({
   const openSound = (open) => {
     if (open === isSoundOpen()) return;
     soundPanel.classList.toggle('open', open);
+    sound.classList.toggle('open', open);
     soundBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     sfx(open ? 'open' : 'close');
   };
@@ -189,6 +197,26 @@ export function createUI({
     // 提示本身就是一次点击手势，audio 的常驻监听会顺手解锁
     openSound(true);
   });
+
+  // ---- 设置面板的页签 ----
+  // 声音原来独占一个喇叭按钮，读起来像「点一下就把声音关了」；收进设置后
+  // 第一页管声音、第二页管背景，字号和开关语义都不变
+  const setTab = (name) => {
+    const isSound = name === 'sound';
+    tabSound.setAttribute('aria-selected', String(isSound));
+    tabBg.setAttribute('aria-selected', String(!isSound));
+    paneSound.hidden = !isSound;
+    paneBg.hidden = isSound;
+  };
+  tabSound.addEventListener('click', () => setTab('sound'));
+  tabBg.addEventListener('click', () => setTab('bg'));
+
+  for (const b of themeBtns) {
+    b.addEventListener('click', () => {
+      if (b.getAttribute('aria-pressed') === 'true') return;
+      onTheme?.(b.dataset.theme);
+    });
+  }
   soundOn.addEventListener('click', () => onSoundToggle?.(soundOn.getAttribute('aria-checked') !== 'true'));
   const bindVol = (input, label, kind) => {
     // 音量按 10% 一档发 step 声，连续拖动时才不会变成嗡鸣
@@ -247,7 +275,7 @@ export function createUI({
     // 关闭声也能在 mute 生效之前完整放完
     const kind = el.id === 'soundOn'
       ? (el.getAttribute('aria-checked') === 'true' ? 'toggleOff' : 'toggleOn')
-      : el.dataset.recipe ? 'select' : 'tap';
+      : el.dataset.recipe || el.dataset.theme ? 'select' : 'tap';
     sfx(kind);
     if (touchFirst && navigator.vibrate) navigator.vibrate(6);
   }, true);
@@ -267,7 +295,6 @@ export function createUI({
   const paintSound = (s) => {
     if (!s) return;
     sound.classList.toggle('muted', !s.on);
-    soundBtn.setAttribute('aria-pressed', s.on ? 'true' : 'false');
     soundOn.setAttribute('aria-checked', s.on ? 'true' : 'false');
     soundOnText.textContent = s.on ? '开' : '关';
     volMusic.value = String(Math.round(s.music * 100));
@@ -275,12 +302,21 @@ export function createUI({
     volMusicV.textContent = `${Math.round(s.music * 100)}%`;
     volSfxV.textContent = `${Math.round(s.sfx * 100)}%`;
     soundHint.hidden = !s.blocked;
+    // 面板收起来之后，改由「声音」页签上的小点提示当前是静音
+    tabSound.dataset.muted = String(!s.on);
+  };
+
+  const setTheme = (id) => {
+    for (const b of themeBtns) {
+      b.setAttribute('aria-pressed', String(b.dataset.theme === id));
+    }
   };
 
   return {
     setState,
     setProgress,
     setRecipe,
+    setTheme,
     toast,
     setFit,
     ready,
