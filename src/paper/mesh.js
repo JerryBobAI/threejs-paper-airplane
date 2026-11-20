@@ -100,6 +100,18 @@ export class PaperMesh {
     this.frontMat.needsUpdate = true;
   }
 
+  /** 放飞淡出用：1 为常态；小于 1 时走透明混合，接近 0 时不再写深度 */
+  setOpacity(o) {
+    if (this._opacity === o) return;
+    this._opacity = o;
+    const transparent = o < 0.999;
+    for (const m of [this.frontMat, this.backMat, this.edgeMat]) {
+      m.transparent = transparent;
+      m.opacity = o;
+      m.depthWrite = !transparent || o > 0.95;
+    }
+  }
+
   /** 点击拾取用：正反面 + 边缘条一起算命中 */
   pickTargets() {
     return [this.front, this.back, this.edge];

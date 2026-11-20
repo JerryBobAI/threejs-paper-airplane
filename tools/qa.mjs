@@ -225,16 +225,19 @@ async function main() {
   await waitState('ready', 16000);
   log.push(`dart refold → ready`);
 
-  // 8. 换一张照片：成品态上传后纸面立刻换印花
+  // 8. 换一张照片：成品态上传后回到摊平的初始态，且不自动开折（用户要重新点「折成飞机」）
   await evaluate('window.__oldMap = __page.paper.frontMat.map.uuid; 1');
   await evaluate(UPLOAD);
   await sleep(800);
   log.push(`upload → ${await evaluate(`JSON.stringify({
     state: __page.state,
+    progress: +__page.progress.toFixed(3),
     changed: __page.paper.frontMat.map.uuid !== window.__oldMap,
     backWhite: !__page.paper.backMat.map,
-  })`)} (期望 changed=true)`);
+  })`)} (期望 state=photo progress=0 changed=true)`);
   await shot('shots/qa-6-upload.png');
+  await sleep(1200);
+  log.push(`upload 后 1.2s → state=${await evaluate('__page.state')} progress=${await evaluate('+__page.progress.toFixed(3)')} (期望仍是 photo/0，没自动折)`);
 
   // 9. 帧时间
   const perf = await evaluate(`new Promise((res)=>{let n=0,first=0,last=0;const f=(ts)=>{if(!first)first=ts;last=ts;if(++n<90)requestAnimationFrame(f);else res(JSON.stringify({frames:n,avgMs:+((last-first)/(n-1)).toFixed(2)}));};requestAnimationFrame(f);})`);
@@ -245,7 +248,7 @@ async function main() {
   await drag(W * 0.84, H * 0.6, W * 0.84 - 90, H * 0.6, 8);
   await sleep(300);
   const yawB = await evaluate('window.__page.rig.targetYaw');
-  log.push(`orbit (left drag on desk) yawΔ=${(yawB - yawA).toFixed(3)} state=${await evaluate('window.__page.state')} (期望 ready)`);
+  log.push(`orbit (left drag on desk) yawΔ=${(yawB - yawA).toFixed(3)} state=${await evaluate('window.__page.state')} (上传后是 photo，拖拽只环视)`);
 
   console.log(log.join('\n'));
   if (errors.length) console.error('console issues:\n' + errors.slice(0, 10).join('\n'));

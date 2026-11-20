@@ -183,10 +183,13 @@ export function buildRoom(scene, envMap) {
   glass.position.set(0, winMidY, frameZ - 0.004);
   scene.add(glass);
 
-  // 窗外：绿意与天光
+  // 窗外：绿意与天光。景片要放到 12m 外、尺寸按透视等比放大：
+  // 飞机得飞远到消失，近处的景片（原来 z=-1.5）会把它挡在半空当摆设。
+  // 放远后穿过窗洞看出去画幅基本不变，还多了一点视差纵深。
+  // 中心沿基础机位的视线平移到景片所在深度（居中会把窗景整体挪位）。
   const outMat = new THREE.MeshBasicMaterial({ map: outside });
-  const out = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.4), outMat);
-  out.position.set(0, 0.35, -1.5);
+  const out = new THREE.Mesh(new THREE.PlaneGeometry(20, 16), outMat);
+  out.position.set(-1.6, 0.96, -12);
   scene.add(out);
 
   // 道具：两张小相片 + 铅笔
