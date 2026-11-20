@@ -397,17 +397,19 @@ const WOOD_STYLES = {
     roughGrain: 0.2,
     roughBroad: 0.08,
   },
+  // 海边的浮木：比书桌那张暗一档、灰一档，但木纹的明暗幅度要更大，
+  // 否则浅色木头在强光下就是一整片平的灰白
   coast: {
     seed: 5501,
-    base: [160, 154, 142],
-    broad: [17, 16, 14],
-    grain: [23, 21, 18],
-    knot: [112, 101, 86],
-    seam: [0.84, 0.82, 0.8],
-    hue: 5,
-    rough: 0.72,
-    roughGrain: 0.16,
-    roughBroad: 0.05,
+    base: [140, 121, 98],
+    broad: [38, 32, 25],
+    grain: [42, 36, 29],
+    knot: [86, 68, 50],
+    seam: [0.6, 0.58, 0.55],
+    hue: 7,
+    rough: 0.62,
+    roughGrain: 0.18,
+    roughBroad: 0.07,
   },
   dusk: {
     seed: 6607,

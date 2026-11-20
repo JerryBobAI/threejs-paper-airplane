@@ -31,20 +31,22 @@ export const THEMES = {
     label: '海边',
     hint: '海风 · 正午',
     swatch: ['#d8edf4', '#8dc0cd', '#2f6c7c'],
-    background: 0xd2e2e4,
-    wall: 0xe9efec,
+    background: 0xc9dde1,
+    wall: 0xdde6e2,
     deskTint: 0xffffff,
     wood: 'coast',
     props: 'coast',
-    floor: 0xa2947b,
-    frame: 0xf7f4ea,
-    sun: { color: 0xfff6e6, intensity: 2.5, pos: [-0.35, 1.5, -1.7] },
-    hemi: { sky: 0xeaf5ff, ground: 0x8a7f6d, intensity: 0.55 },
-    fill: { color: 0xe6f1f8, intensity: 0.46 },
-    deskEnv: 0.34,
-    wallEnv: 0.24,
+    floor: 0x7e7160,
+    frame: 0xf3f0e6,
+    // 正午海边的光很硬：直射强、天空补光低。之前补光给太多，
+    // 阴影被填平，整张画面挤在 0.47-0.85 一段灰白里，读起来像起了雾
+    sun: { color: 0xfff4e2, intensity: 2.45, pos: [-0.35, 1.5, -1.7] },
+    hemi: { sky: 0xdceeff, ground: 0x6b6252, intensity: 0.3 },
+    fill: { color: 0xd6e6f2, intensity: 0.18 },
+    deskEnv: 0.2,
+    wallEnv: 0.14,
     patch: 0xf3f8ff,
-    dust: 0.72,
+    dust: 0.5,
     dustColor: [0.93, 0.97, 1.0],
   },
   dusk: {
@@ -85,15 +87,16 @@ function makeCoastOutside() {
   const H = 1024;
   const { c, ctx } = canvas2d(W, H);
   const rng = makeRng(1403);
-  // 窗外实际只露出景片 u≈0.23–0.38、v≈0.66–0.80 的一条横带（低机位斜看窗外），
-  // 地平线与太阳都必须落进这条带，否则窗口里只剩一片均匀的色块
-  const horizon = H * 0.7;
+  // 窗外实际只露出 u≈0.17–0.51、canvasY≈0.60–0.76 的一条横带（低机位斜看窗外）。
+  // 之前地平线压在 0.70，露出来的全是天空最亮的那段 + 海面最浅的一段，
+  // 整块窗口读成一片白雾。现在把水平线提到 0.60，让窗口里填满有明暗的海面。
+  const horizon = H * 0.652;
 
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, '#7fb8dd');
-  sky.addColorStop(0.6, '#a9d3e8');
-  sky.addColorStop(0.9, '#d8ecf2');
-  sky.addColorStop(1, '#f2f8f6');
+  sky.addColorStop(0, '#4f92c4');
+  sky.addColorStop(0.55, '#8bbcd8');
+  sky.addColorStop(0.85, '#bcdae6');
+  sky.addColorStop(1, '#d3e6ec');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, horizon);
 
@@ -102,68 +105,73 @@ function makeCoastOutside() {
   if ('filter' in ctx) ctx.filter = 'blur(26px)';
   for (let i = 0; i < 16; i++) {
     const x = rng.range(-80, W + 80);
-    const y = rng.range(H * 0.3, horizon * 0.92);
+    const y = rng.range(H * 0.2, horizon * 0.9);
     const rx = rng.range(70, 240);
     const ry = rng.range(14, 42);
-    ctx.fillStyle = `rgba(255,255,255,${rng.range(0.18, 0.46).toFixed(2)})`;
+    ctx.fillStyle = `rgba(255,255,255,${rng.range(0.2, 0.5).toFixed(2)})`;
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
 
-  // 海面：近岸更深，贴近地平线泛灰白
+  // 海面：贴着水平线是一道浅青，往下迅速压到深藏青。
+  // 窗外可见的那一段正好落在 0.60–0.76，梯度要在这一段给出够宽的明暗跨度
   const sea = ctx.createLinearGradient(0, horizon, 0, H);
-  sea.addColorStop(0, '#cfe3df');
-  sea.addColorStop(0.04, '#8fb9bf');
-  sea.addColorStop(0.15, '#5b93a2');
-  sea.addColorStop(0.5, '#38707f');
-  sea.addColorStop(1, '#24586a');
+  sea.addColorStop(0, '#a8cbd0');
+  sea.addColorStop(0.03, '#4f8b98');
+  sea.addColorStop(0.12, '#2d6b7d');
+  sea.addColorStop(0.35, '#1e5163');
+  sea.addColorStop(0.7, '#153c4c');
+  sea.addColorStop(1, '#0e2b38');
   ctx.fillStyle = sea;
   ctx.fillRect(0, horizon, W, H - horizon);
 
-  // 地平线：一条极淡的远岸
-  ctx.fillStyle = 'rgba(120,150,150,0.28)';
-  ctx.fillRect(0, horizon - 2, W, 3);
+  // 地平线：远岸与水面交界处压一条深线，窗口里才有「线」可读
+  ctx.fillStyle = 'rgba(58,86,92,0.5)';
+  ctx.fillRect(0, horizon - 1, W, 2.5);
 
   // 太阳反光：竖直亮带，近处铺开
   ctx.save();
-  if ('filter' in ctx) ctx.filter = 'blur(24px)';
+  if ('filter' in ctx) ctx.filter = 'blur(18px)';
   const sunX = W * 0.31;
   const beam = ctx.createLinearGradient(0, horizon, 0, H);
-  beam.addColorStop(0, 'rgba(255,252,238,0.92)');
-  beam.addColorStop(0.35, 'rgba(255,248,226,0.34)');
+  beam.addColorStop(0, 'rgba(255,252,238,0.5)');
+  beam.addColorStop(0.25, 'rgba(255,248,226,0.22)');
   beam.addColorStop(1, 'rgba(255,246,220,0)');
   ctx.fillStyle = beam;
   ctx.beginPath();
-  ctx.moveTo(sunX - 60, horizon);
-  ctx.lineTo(sunX + 60, horizon);
-  ctx.lineTo(sunX + 210, H);
-  ctx.lineTo(sunX - 210, H);
+  ctx.moveTo(sunX - 44, horizon);
+  ctx.lineTo(sunX + 44, horizon);
+  ctx.lineTo(sunX + 180, H);
+  ctx.lineTo(sunX - 180, H);
   ctx.closePath();
   ctx.fill();
 
-  // 高光碎屑：贴在水面上的短亮横线
-  for (let i = 0; i < 90; i++) {
+  // 高光碎屑：贴在水面上的短亮横线，密度和亮度都要撑起「水面」的质感
+  for (let i = 0; i < 190; i++) {
     const t = rng.next();
-    const y = horizon + t * (H - horizon) * 0.95;
-    const spread = 40 + t * 190;
+    const y = horizon + t * t * (H - horizon) * 0.85;
+    const spread = 30 + t * 200;
     const x = sunX + rng.range(-spread, spread);
-    const len = 4 + t * 34;
-    ctx.fillStyle = `rgba(255,251,238,${(0.5 - t * 0.34).toFixed(2)})`;
-    ctx.fillRect(x, y, len, 1.6 + t * 2.2);
+    const len = 4 + t * 40;
+    ctx.fillStyle = `rgba(255,251,238,${(0.62 - t * 0.4).toFixed(2)})`;
+    ctx.fillRect(x, y, len, 1.4 + t * 2.4);
   }
   ctx.restore();
 
-  // 波纹：越远越密，近处稀疏而长
+  // 波纹：越远越密，近处稀疏而长。亮暗两种笔触交替，水面才有起伏感
   ctx.save();
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 300; i++) {
     const t = rng.next();
     const y = horizon + t * t * (H - horizon);
     const x = rng.range(-60, W + 60);
     const len = 12 + t * 110;
-    ctx.strokeStyle = `rgba(${210 + t * 20},${230 - t * 30},${232 - t * 26},${(0.06 + t * 0.16).toFixed(2)})`;
-    ctx.lineWidth = 0.7 + t * 2.2;
+    const light = rng.next() > 0.45;
+    ctx.strokeStyle = light
+      ? `rgba(${196 + t * 30},${214 - t * 20},${214 - t * 24},${(0.08 + t * 0.2).toFixed(2)})`
+      : `rgba(${22 + t * 20},${48 + t * 20},${58 + t * 18},${(0.1 + t * 0.22).toFixed(2)})`;
+    ctx.lineWidth = 0.7 + t * 2.4;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + len, y + rng.range(-2, 2));
@@ -171,13 +179,13 @@ function makeCoastOutside() {
   }
   ctx.restore();
 
-  // 右侧远处一小块礁石岛，给水平线一个落点
+  // 右侧远处一小块礁石岛，给水平线一个落点（u≈0.35 在窗口可见范围内）
   ctx.save();
-  if ('filter' in ctx) ctx.filter = 'blur(5px)';
-  ctx.fillStyle = 'rgba(84,104,102,0.55)';
+  if ('filter' in ctx) ctx.filter = 'blur(3px)';
+  ctx.fillStyle = 'rgba(44,64,68,0.8)';
   ctx.beginPath();
   ctx.moveTo(W * 0.34, horizon + 2);
-  ctx.quadraticCurveTo(W * 0.365, horizon - 22, W * 0.395, horizon + 1);
+  ctx.quadraticCurveTo(W * 0.365, horizon - 20, W * 0.395, horizon + 1);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
