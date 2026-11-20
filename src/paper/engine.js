@@ -183,7 +183,7 @@ function bandSplit(verts, a, b, side, radius) {
   return bands;
 }
 
-function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror) {
+function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out) {
   const bands = bandSplit(verts, a, b, side, radius);
   for (const band of bands) {
     for (const vt of band) {
@@ -192,18 +192,31 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag,
       if (Math.abs(angle) > 1e-7 && w > 1e-7) {
         vt.p.sub(a).applyAxisAngle(axis, angle * w).add(a);
       }
-      if (levelMirror != null) {
-        // 整叠翻面：层序跟着反转（原来的最上层翻完在最底下）。
-        // 不反转的话，被翻那半自带的折角层会停在静止半的印花面之上，
-        // 合身快折完时照片面上会冒出小白块。
-        const target = levelMirror - vt.level;
-        vt.level += (target - vt.level) * w;
+      if (levelFlip != null) {
+        // 合页式翻面：翻过去的那半落在静止半「上面」，但它自己那叠层的上下
+        // 顺序整体倒过来（翻前在最上面的折角层，翻完在那一叠的最底下）。
+        // levelFlip = 移动侧最大层 + 静止侧最大层 + 1，保证整叠正好压在对面之上。
+        vt.level += (levelFlip - vt.level - vt.level) * w;
       } else {
         vt.level += levelShift * w;
       }
     }
     out.push({ verts: band, tag });
   }
+}
+
+// 折痕两侧各自的最高层号。合页式翻面要用它算「整叠压到对面之上」的目标层。
+function sideLevelMax(faces, def) {
+  const { a, b, side } = def;
+  let mv = 0, fx = 0;
+  for (const f of faces) {
+    for (const vt of f.verts) {
+      const d = signedDist(vt.p, a, b, side);
+      if (d > EPS) mv = Math.max(mv, vt.level);
+      else if (d < -EPS) fx = Math.max(fx, vt.level);
+    }
+  }
+  return { mv, fx };
 }
 
 /**
@@ -214,7 +227,7 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag,
  * opts.select: 只折满足条件的面（用于只折上层的机翼）
  */
 export function foldSheet(faces, def, angle, opts = {}) {
-  const { radius = PAPER.CREASE_R, levelShift = 0, select = null, tag = undefined, levelMirror = null } = opts;
+  const { radius = PAPER.CREASE_R, levelShift = 0, levelFlip = null, select = null, tag = undefined } = opts;
   const { a, b, side } = def;
   if (Math.abs(angle) < 1e-7) return faces;
 
@@ -254,13 +267,13 @@ export function foldSheet(faces, def, angle, opts = {}) {
       continue;
     }
     if (!anyFixed) {
-      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror);
+      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out);
       continue;
     }
     const fixed = clipHalf(f.verts, dists, false);
     const moving = clipHalf(f.verts, dists, true);
     if (fixed) out.push({ verts: fixed, tag: f.tag });
-    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror);
+    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, levelFlip, tag, out);
   }
   return out;
 }
@@ -321,13 +334,17 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
-  // levelMirror = -1：被翻的那半垫到下面，同时整叠层序反转（翻面会翻转层序）。
-  // 后面展翼时翻盖动作交给留在上面的那半，成品的朝外面才是印了照片的那一面
-  // （相纸只印单面）。只用 levelShift 不反转的话，被翻那半自带的折角层会停在
-  // 静止半的印花面上面，合身末段照片面上会出现白块。
+  // 合页式翻面：翻过去的那半落在静止半**上面**，但它自己那叠层的上下顺序
+  // 整体倒过来。levelFlip = 移动侧最高层 + 静止侧最高层 + 1，把整叠正好压在
+  // 对面之上；少了这层反转，被翻那半自带的折角层会停在印花面上，合身段照片
+  // 面上冒白块；反过来把它压到下面（旧做法），折到一半就会露出本该盖住的印花。
   const tHalf = stageProgress(R, 'half', p);
   if (tHalf > 0) {
-    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelMirror: -1, tag: 'top' });
+    const { mv, fx } = sideLevelMax(faces, d.half);
+    faces = foldSheet(faces, d.half, Math.PI * tHalf, {
+      levelFlip: mv + fx + 1,
+      tag: 'top',
+    });
   }
 
   // 5. 展翼：翼根线与上反角随折法不同。
@@ -352,6 +369,30 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       const beta = Math.PI / 2 - R.dihedral;
       const topAngle = Math.PI * fFold - (Math.PI - beta) * open;
       const bottomAngle = -beta * open;
+
+      // 合身结束时压在最上面的是翻过来那半的白背（照片朝下）。展开成飞镖时，
+      // 这片翼翻上去，镜头重新看到的其实是下面那半的印花面——所以要把翻过来
+      // 那半整体沉到静止半之下：成品两翼才都是照片。
+      // 下沉量在翻盖转到垂直附近（fFold≈0.5）才拉满：合身段保持全白，
+      // 过早下沉会让合身末段就露出大片照片。
+      const flipS = ease(clamp01((fFold - 0.40) / 0.20));
+      if (flipS > 0) {
+        let aMax = -Infinity;
+        let bMin = Infinity;
+        for (const f of faces) {
+          const isFlippedHalf = f.tag === 'top';
+          for (const vt of f.verts) {
+            if (isFlippedHalf) aMax = Math.max(aMax, vt.level);
+            else bMin = Math.min(bMin, vt.level);
+          }
+        }
+        const drop = (bMin - 1 - aMax) * flipS;
+        for (const f of faces) {
+          if (f.tag !== 'top') continue;
+          for (const vt of f.verts) vt.level += drop;
+        }
+      }
+
       faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isFlipped, tag: 'wingTop' });
       faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isStatic });
     }
