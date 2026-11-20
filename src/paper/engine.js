@@ -452,6 +452,40 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       faces = foldSheet(faces, d.wing, topAngle, { levelShift: wingLift, select: isFlipped, tag: 'wingTop' });
       faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: wingLift, select: isStatic, tag: 'wingBottom' });
 
+      // 单面印刷的最后一道账：一片翼上叠着两层，只有「印花朝翼外侧」的那层该露出来，
+      // 另一层永远只贡献纸背。合身段把右半整叠镜面翻过来，两翼的层序清单是反的；
+      // 展翼又共用同一个 lift，于是其中一翼的折角叠会浮到印花面之上——俯视看就是
+      // 左翼一片纸背楔形（用户实锤「这个不对称」）。
+      //
+      // 判据只用几何，因此天然左右对称：翼的外侧 = 远离机身中线（质心 z 的符号），
+      // 面法线朝那边就是印花朝外。把「印花朝外」这一档整体留在上面，露纸背的一档
+      // 沉到它下面，档内次序不动（同一档里还可能叠着折角，次序不能乱）。
+      // 沉下去的位移乘 open：翼没张开时（open=0）这半叠是侧立的、朝向还没定型，
+      // 那时改层序会让照片在合拢状态下提前露出来，把颜色跳变放进动画中间。
+      {
+        const isWing = (f) => f.tag === 'wingTop' || f.tag === 'wingBottom';
+        const rows = [];
+        let maxPrint = -Infinity, minBack = Infinity;
+        for (const f of faces) {
+          if (!isWing(f)) continue;
+          let cz = 0, lv = 0;
+          for (const vt of f.verts) { cz += vt.p.z; lv += vt.level; }
+          cz /= f.verts.length; lv /= f.verts.length;
+          const n = faceNormal(f.verts);
+          const outward = n ? Math.sign(cz) * n.z : 0;
+          rows.push({ f, lv, outward });
+          if (outward > 0) { if (lv > maxPrint) maxPrint = lv; } else if (lv < minBack) minBack = lv;
+        }
+        if (isFinite(maxPrint) && isFinite(minBack) && open > 0) {
+          const floor = maxPrint + 1;
+          for (const r of rows) {
+            if (r.outward > 0) continue;
+            const delta = (floor - minBack) * open;   // 整档平移，档内次序不动
+            for (const vt of r.f.verts) vt.level += delta;
+          }
+        }
+      }
+
       // 龙骨（两翼之间的窄条）不单独处理：它就是一张真纸，朝外那面是印花就显印花，
       // 是纸背就显白。曾经按位置把静止侧整片刷白，展翼一开始就有一大片瞬间变白，
       // 同一块地方的颜色在进度上跳变——已删除。
