@@ -654,11 +654,14 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
         grp.visible = true;
       }
       const rt = new THREE.WebGLRenderTarget(4, 4);
-      renderer.setRenderTarget(rt);
-      renderer.compile(scene, camera);
-      renderer.setRenderTarget(null);
-      rt.dispose();
-      for (const [pid, grp] of Object.entries(propGroups)) grp.visible = prev[pid];
+      try {
+        renderer.setRenderTarget(rt);
+        renderer.compile(scene, camera);
+      } finally {
+        renderer.setRenderTarget(null);
+        rt.dispose();
+        for (const [pid, grp] of Object.entries(propGroups)) grp.visible = prev[pid];
+      }
     },
     // 空闲时预生成某套主题的贴图（木料 + 景片），返回给主线程提前上传 GPU
     prewarm(id) {

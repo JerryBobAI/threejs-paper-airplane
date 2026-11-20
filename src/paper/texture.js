@@ -302,12 +302,14 @@ export function makePaperFiber() {
 }
 
 /**
- * 折痕图：UV 空间里的折线，画成柔和白线；附带 CPU 采样器（用于顶点压暗）。
+ * 折痕图：UV 空间里的折线，画成柔和白线；返回 CPU 采样器（用于顶点压暗）。
+ * 只画不挂：消费方是 buildPaperData 的逐顶点查询，没有材质需要这张图，
+ * 所以不建 CanvasTexture（省掉一张常驻 GPU 的 512×1024 贴图）。
  */
 export function makeCreaseMap(paper, wingX = 0.013) {
   const W = 512;
   const H = 1024;
-  const { c, ctx } = canvas2d(W, H, true);
+  const { ctx } = canvas2d(W, H, true);
   const { W: pw, H: ph } = paper;
   const u = (x) => (x / pw + 0.5) * W;
   const v = (y) => (1 - y / ph) * H;
@@ -353,11 +355,6 @@ export function makeCreaseMap(paper, wingX = 0.013) {
   }
   ctx.globalAlpha = 1;
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
-
   const data = ctx.getImageData(0, 0, W, H).data;
   const sample = (px, py) => {
     const x = Math.min(W - 1, Math.max(0, px | 0));
@@ -379,7 +376,7 @@ export function makeCreaseMap(paper, wingX = 0.013) {
     return m;
   };
 
-  return { texture: tex, at };
+  return { at };
 }
 
 /**

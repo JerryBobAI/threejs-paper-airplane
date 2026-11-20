@@ -8,6 +8,9 @@ const P0 = new THREE.Vector3(0, 0.004, 0);
 const C1 = new THREE.Vector3(0.02, 0.07, -0.16);
 const C2 = new THREE.Vector3(-0.34, 0.16, -0.62);
 const P1 = new THREE.Vector3(-1.7, 0.95, -9.5);
+// 取回段的终点姿态是常量，别在逐帧循环里每次 new
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+const IDENTITY_Q = new THREE.Quaternion();
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smoothstep = (a, b, x) => {
@@ -127,8 +130,8 @@ export class Flight {
       const u = Math.min(1, this._returnT);
       const e = u * u * (3 - 2 * u);
       this.group.visible = true;
-      this.group.position.lerpVectors(this._startPos, new THREE.Vector3(0, 0, 0), e);
-      this.group.quaternion.slerpQuaternions(this._startQuat, new THREE.Quaternion(), e);
+      this.group.position.lerpVectors(this._startPos, ORIGIN, e);
+      this.group.quaternion.slerpQuaternions(this._startQuat, IDENTITY_Q, e);
       this.group.scale.setScalar(0.6 + 0.4 * e);
       if (u >= 1) {
         this.mode = 'idle';
