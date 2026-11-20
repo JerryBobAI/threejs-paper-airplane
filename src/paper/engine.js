@@ -368,11 +368,16 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   }
 
   // 2. 顶部三角向下折（锁鼻）
-  // 两片折角此时已经铺满整条鼻条。锁鼻把整叠一起翻起来时，朝镜头的是折角的
-  // 纸背（折角印花朝里、朝下），整片大白三角盖住鼻条自己的印花。用户裁决
-  // 「立起来的大三角本该显示照片」，所以折角在这一折不抬层：留在鼻条之下，
-  // 让鼻条的印花正对镜头。分两刀折是因为 foldSheet 的 levelShift 是整刀统一值，
-  // 而两组需要不同的抬层量。
+  // 两片折角此刻平铺在鼻条**上面**（角折是往印花面上折的，露出来的是纸背）。
+  // 这一折把整条鼻带连同压在它上面的折角一起翻过去。
+  //
+  // 这一折不给任何面抬层：折角本来就在鼻带上面一层（层号 1 vs 0），折过去
+  // 以后两者仍然刚性一起转——可见面由绕序决定，谁朝镜头谁显色，层号只在
+  // 两层几乎共面时决定谁压谁。曾经在 90° 处给鼻带 +2 层（想模拟「整叠翻过
+  // 90° 后折角落到鼻带下面」），结果过了 90° 鼻带的印花副本被顶到最前面，
+  // 立起的那面凭空变蓝天（实测 0.315→0.32 整片翻面 16568 像素），而它在
+  // 物理上应该一直是纸背朝镜头。180° 以后鼻带与折角都露出纸背，层号顺序
+  // 对不对看不出差别。
   const tNose = stageProgress(R, 'nose', p);
   if (tNose > 0) {
     const angle = Math.PI * tNose;
@@ -381,7 +386,7 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       levelShift: 0, select: isFlap, flap: true, tag: 'flap',
     });
     faces = foldSheet(faces, d.nose, angle, {
-      levelShift: 2, select: (f) => !isFlap(f),
+      levelShift: 0, select: (f) => !isFlap(f),
     });
   }
 
@@ -491,12 +496,15 @@ export function buildPaperData(faces, creaseAt) {
   const whiteUv = [];
   const whiteNormal = [];
   const whiteColor = [];
+  const level = [];
+  const whiteLevel = [];
   const edgePosition = [];
   const edgeNormal = [];
   const { GAP } = PAPER;
 
   const pushVert = (buf, vt, n) => {
     buf.position.push(vt.p.x, vt.p.y - PAPER.H / 2, vt.p.z + vt.level * GAP);
+    buf.level.push(vt.level);
     buf.uv.push(vt.uv.x, vt.uv.y);
     buf.normal.push(n.x, n.y, n.z);
     const crease = creaseAt ? creaseAt(vt.uv.x, vt.uv.y) : 0;
@@ -506,8 +514,8 @@ export function buildPaperData(faces, creaseAt) {
     const c = ao * (1 - 0.3 * crease);
     buf.color.push(c, c, c);
   };
-  const photoBuf = { position, uv, normal, color };
-  const whiteBuf = { position: whitePosition, uv: whiteUv, normal: whiteNormal, color: whiteColor };
+  const photoBuf = { position, uv, normal, color, level };
+  const whiteBuf = { position: whitePosition, uv: whiteUv, normal: whiteNormal, color: whiteColor, level: whiteLevel };
 
   const nInv = new THREE.Vector3();
   for (const face of faces) {
@@ -547,6 +555,8 @@ export function buildPaperData(faces, creaseAt) {
     whiteUv,
     whiteNormal,
     whiteColor,
+    level,
+    whiteLevel,
     count: position.length / 3,
     whiteCount: whitePosition.length / 3,
     edgePosition,

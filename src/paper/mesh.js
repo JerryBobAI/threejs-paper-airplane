@@ -4,6 +4,9 @@ import { buildPaperData } from './engine.js';
 
 const VERT_CAP = 60000;
 const EDGE_CAP = 40000;
+// QA 专用：?idview=1 时印花/白纸/纸边换成红/蓝/绿纯色，探针脚本按颜色数
+// 「这一像素是谁画的」，层序错乱（同一面一半照片一半白纸）才可度量。
+const ID_VIEW = new URLSearchParams(location.search).get('idview') === '1';
 
 function makeGeometry(cap) {
   const geo = new THREE.BufferGeometry();
@@ -11,10 +14,12 @@ function makeGeometry(cap) {
   const uv = new Float32Array(cap * 2);
   const normal = new Float32Array(cap * 3);
   const color = new Float32Array(cap * 3);
+  const level = new Float32Array(cap);
   geo.setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(color, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aLevel', new THREE.BufferAttribute(level, 1).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
   return geo;
 }
@@ -27,6 +32,29 @@ function makeEdgeGeometry(cap) {
   geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
   return geo;
+}
+
+// 层序偏移：谁在上由「叠放层号」决定，落在**深度缓冲的 ndc 值**上。
+// 几何上沿世界 z 错开只对平放的纸有效；纸立起来以后世界 z 落在纸面内，
+// 两层不再分开，而同一片纸被折成两层的两块面又只是「几乎」共面（折后顶点
+// 差 0.2–0.4mm），深度比较会在面上切出一条直线边界——一张面左边印照片、
+// 右边露白纸，拖动滑杆边界还会移动（实测 p≈0.509，白纸背面被切掉 7456 像素）。
+// 偏移直接加在 gl_Position.z / w 折算回 ndc：深度缓冲的量化步长在 ndc 上是
+// 常数，所以常数 ndc 偏移在任何视距都稳稳压过精度；同时不动 x/y，不会像
+// 「挪 mvPosition.z」那样把高层的面按 1/(1-δ/z) 放大（level 12 时约 1.8%，
+// 上层翼尖轮廓会相对下层的漂）。量级标定：0.4mm 的折后顶点噪声在 0.47m
+// 处约 7.3e-5 ndc，取 2e-4 约 3 倍余量。
+const LAYER_BIAS_NDC = 2.0e-4;
+function applyLayerBias(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float aLevel;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+       gl_Position.z -= aLevel * ${LAYER_BIAS_NDC.toFixed(8)} * gl_Position.w;`
+    );
+  };
+  mat.customProgramCacheKey = () => 'paper-layer-bias';
 }
 
 function grow(geo, name, cap, itemSize) {
@@ -82,6 +110,9 @@ export class PaperMesh {
       side: THREE.DoubleSide,
     });
 
+    applyLayerBias(frontMat);
+    applyLayerBias(whiteMat);
+
     this.front = new THREE.Mesh(this.geometry, frontMat);
     this.white = new THREE.Mesh(this.whiteGeometry, whiteMat);
     this.edge = new THREE.Mesh(this.edgeGeometry, edgeMat);
@@ -101,9 +132,28 @@ export class PaperMesh {
     // 「非印花面」时仍然能拿到对象（paper.back === paper.white）。
     this.back = this.white;
     this.backMat = whiteMat;
+
+    if (ID_VIEW) {
+      // 纯色替身也带上同一份层序偏移，否则探针量的是「没有偏移」的另一套
+      // 遮挡关系，比真实渲染更容易互搏，报出来的翻面数没有意义。
+      const idFront = new THREE.MeshBasicMaterial({ color: 0xff0000, toneMapped: false });
+      const idWhite = new THREE.MeshBasicMaterial({ color: 0x0000ff, toneMapped: false });
+      const idEdge = new THREE.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: THREE.DoubleSide });
+      applyLayerBias(idFront);
+      applyLayerBias(idWhite);
+      this.front.material = idFront;
+      this.white.material = idWhite;
+      this.edge.material = idEdge;
+      this.frontMat = idFront;
+      this.whiteMat = idWhite;
+      this.edgeMat = idEdge;
+      this.backMat = idWhite;
+    }
   }
 
   setPrintTexture(tex) {
+    this.printTexture = tex;
+    if (ID_VIEW) return; // 纯色替身挂上印花会让红/蓝不再是常数
     this.frontMat.map = tex;
     this.frontMat.needsUpdate = true;
   }
@@ -134,6 +184,7 @@ export class PaperMesh {
       grow(this.geometry, 'uv', this.capacity, 2);
       grow(this.geometry, 'normal', this.capacity, 3);
       grow(this.geometry, 'color', this.capacity, 3);
+      grow(this.geometry, 'aLevel', this.capacity, 1);
     }
     if (data.whiteCount > this.whiteCapacity) {
       this.whiteCapacity = Math.ceil(data.whiteCount / 8192) * 8192 + 8192;
@@ -141,6 +192,7 @@ export class PaperMesh {
       grow(this.whiteGeometry, 'uv', this.whiteCapacity, 2);
       grow(this.whiteGeometry, 'normal', this.whiteCapacity, 3);
       grow(this.whiteGeometry, 'color', this.whiteCapacity, 3);
+      grow(this.whiteGeometry, 'aLevel', this.whiteCapacity, 1);
     }
     if (data.edgeCount > this.edgeCapacity) {
       this.edgeCapacity = Math.ceil(data.edgeCount / 8192) * 8192 + 8192;
@@ -152,36 +204,44 @@ export class PaperMesh {
     const uv = this.geometry.getAttribute('uv');
     const nor = this.geometry.getAttribute('normal');
     const col = this.geometry.getAttribute('color');
+    const lvl = this.geometry.getAttribute('aLevel');
     pos.array.set(data.position, 0);
     uv.array.set(data.uv, 0);
     nor.array.set(data.normal, 0);
     col.array.set(data.color, 0);
+    lvl.array.set(data.level, 0);
     pos.addUpdateRange(0, data.count * 3);
     uv.addUpdateRange(0, data.count * 2);
     nor.addUpdateRange(0, data.count * 3);
     col.addUpdateRange(0, data.count * 3);
+    lvl.addUpdateRange(0, data.count);
     pos.needsUpdate = true;
     uv.needsUpdate = true;
     nor.needsUpdate = true;
     col.needsUpdate = true;
+    lvl.needsUpdate = true;
     this.geometry.setDrawRange(0, data.count);
 
     const wpos = this.whiteGeometry.getAttribute('position');
     const wuv = this.whiteGeometry.getAttribute('uv');
     const wnor = this.whiteGeometry.getAttribute('normal');
     const wcol = this.whiteGeometry.getAttribute('color');
+    const wlvl = this.whiteGeometry.getAttribute('aLevel');
     wpos.array.set(data.whitePosition, 0);
     wuv.array.set(data.whiteUv, 0);
     wnor.array.set(data.whiteNormal, 0);
     wcol.array.set(data.whiteColor, 0);
+    wlvl.array.set(data.whiteLevel, 0);
     wpos.addUpdateRange(0, data.whiteCount * 3);
     wuv.addUpdateRange(0, data.whiteCount * 2);
     wnor.addUpdateRange(0, data.whiteCount * 3);
     wcol.addUpdateRange(0, data.whiteCount * 3);
+    wlvl.addUpdateRange(0, data.whiteCount);
     wpos.needsUpdate = true;
     wuv.needsUpdate = true;
     wnor.needsUpdate = true;
     wcol.needsUpdate = true;
+    wlvl.needsUpdate = true;
     this.whiteGeometry.setDrawRange(0, data.whiteCount);
 
     const epos = this.edgeGeometry.getAttribute('position');
