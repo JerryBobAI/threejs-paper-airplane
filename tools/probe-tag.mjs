@@ -24,7 +24,7 @@ const ev = async (expr) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(`shots/tag-${STYLE}-${name}.png`, Buffer.from(r.data, 'base64'));
+  writeFileSync(`shots/tag-${STYLE}-p${process.env.P||'1'}-${name}.png`, Buffer.from(r.data, 'base64'));
 };
 async function main() {
   for (;;) {
@@ -45,7 +45,8 @@ async function main() {
   };
   await send('Page.enable'); await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 760, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `http://127.0.0.1:8461/?p=1&ui=0&style=${STYLE}` });
+  const P0 = process.env.P || '1';
+  await send('Page.navigate', { url: `http://127.0.0.1:8461/?p=${P0}&ui=0&style=${STYLE}` });
   for (let i = 0; i < 300 && !(await ev('window.__ready===true').catch(() => false)); i++) await sleep(200);
   await sleep(600);
 
