@@ -85,9 +85,332 @@ function makeLightPatchTexture() {
   return tex;
 }
 
+// ---- 主题道具：换背景时连桌面上的东西一起换 ----
+// 三组在启动时全部建好（几何很轻），按主题切 visible；只有木料纹理是懒生成
+let _blobTex = null;
+const blobTex = () => (_blobTex ||= makeContactShadow());
+
+let _glowTex = null;
+function glowTex() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,214,158,0.95)');
+  g.addColorStop(0.35, 'rgba(255,172,92,0.4)');
+  g.addColorStop(1, 'rgba(255,150,70,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c);
+  _glowTex.colorSpace = THREE.SRGBColorSpace;
+  return _glowTex;
+}
+
+function blobShadow(w, d, opacity = 0.42) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({
+      map: blobTex(),
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      color: 0x000000,
+    })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 2;
+  return m;
+}
+
+function groundBlob(w, d, x, z, yaw = 0, opacity = 0.42) {
+  const g = new THREE.Group();
+  g.position.set(x, 0.00115, z);
+  g.rotation.y = yaw;
+  g.add(blobShadow(w, d, opacity));
+  return g;
+}
+
+function buildDeskProps() {
+  const g = new THREE.Group();
+  const printMat = new THREE.MeshStandardMaterial({
+    map: makePropPrintTexture(),
+    roughness: 0.9,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  const cardGeo = new THREE.PlaneGeometry(0.096, 0.134);
+  const card1 = new THREE.Mesh(cardGeo, printMat);
+  card1.rotation.x = -Math.PI / 2;
+  card1.rotation.z = 0.14;
+  card1.position.set(0.225, 0.0012, -0.14);
+  card1.receiveShadow = true;
+  g.add(card1);
+  const card2 = new THREE.Mesh(cardGeo, printMat);
+  card2.rotation.x = -Math.PI / 2;
+  card2.rotation.z = -0.07;
+  card2.position.set(0.255, 0.0016, -0.02);
+  card2.receiveShadow = true;
+  g.add(card2);
+
+  const pencil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0038, 0.0038, 0.17, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc79a3e, roughness: 0.55, metalness: 0.05 })
+  );
+  pencil.rotation.z = Math.PI / 2;
+  pencil.rotation.y = 0.42;
+  pencil.position.set(-0.155, 0.0042, 0.235);
+  pencil.castShadow = true;
+  pencil.receiveShadow = true;
+  g.add(pencil);
+  const tip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.0038, 0.018, 12),
+    new THREE.MeshStandardMaterial({ color: 0x2a2521, roughness: 0.7 })
+  );
+  tip.rotation.z = -Math.PI / 2;
+  tip.rotation.y = 0.42;
+  tip.position.set(-0.155 + Math.cos(0.42) * 0.094, 0.0042, 0.235 - Math.sin(0.42) * 0.094);
+  g.add(tip);
+  return g;
+}
+
+function buildCoastProps() {
+  const g = new THREE.Group();
+
+  // 漂流瓶：平躺在桌沿，里面卷着一张纸条
+  const bottle = new THREE.Group();
+  const lying = new THREE.Group();
+  lying.rotation.z = -Math.PI / 2;
+  const profile = [
+    [0.0, 0.0],
+    [0.019, 0.001],
+    [0.022, 0.006],
+    [0.022, 0.094],
+    [0.018, 0.106],
+    [0.0105, 0.116],
+    [0.0095, 0.136],
+    [0.0118, 0.139],
+    [0.0118, 0.146],
+    [0.0, 0.146],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const glass = new THREE.Mesh(
+    new THREE.LatheGeometry(profile, 28),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x557a5e,
+      roughness: 0.12,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.5,
+      envMapIntensity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  glass.renderOrder = 4;
+  lying.add(glass);
+  const scroll = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0128, 0.0128, 0.094, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe9d9b8, roughness: 0.9, metalness: 0 })
+  );
+  scroll.position.y = 0.064;
+  scroll.rotation.z = 0.05;
+  lying.add(scroll);
+  const ribbon = new THREE.Mesh(
+    new THREE.TorusGeometry(0.0106, 0.0011, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xa05a44, roughness: 0.82 })
+  );
+  ribbon.rotation.x = Math.PI / 2;
+  ribbon.position.y = 0.058;
+  lying.add(ribbon);
+  const cork = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0104, 0.0116, 0.02, 18),
+    new THREE.MeshStandardMaterial({ color: 0xb08a5c, roughness: 0.88 })
+  );
+  cork.position.y = 0.152;
+  lying.add(cork);
+  bottle.add(lying);
+  bottle.rotation.y = -0.78;
+  bottle.scale.setScalar(0.58);
+  bottle.position.set(-0.165, 0.0145, 0.085);
+  g.add(bottle);
+  g.add(groundBlob(0.122, 0.042, -0.165, 0.085, -0.78, 0.3));
+
+  // 被海水磨圆的卵石
+  const pebbleMats = [0x8a857c, 0x6f6b66, 0x968d7c].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, metalness: 0 })
+  );
+  const pebbles = [
+    [-0.13, 0.126, 0.013, 0.62, pebbleMats[0]],
+    [-0.106, 0.144, 0.010, -0.4, pebbleMats[1]],
+    [-0.152, 0.15, 0.009, 1.4, pebbleMats[2]],
+  ];
+  for (const [x, z, r, rot, mat] of pebbles) {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mat);
+    p.scale.set(1.35, 0.52, 1.0);
+    p.rotation.y = rot;
+    p.position.set(x, r * 0.27 + 0.001, z);
+    p.castShadow = true;
+    p.receiveShadow = true;
+    g.add(p);
+  }
+  g.add(groundBlob(0.088, 0.064, -0.13, 0.14, 0, 0.28));
+
+  // 一只海星：五条臂不写死成对称的，免得读成贴纸
+  const star = new THREE.Shape();
+  const armR = [0.0245, 0.0212, 0.0249, 0.0223, 0.0237];
+  const gapR = [0.0094, 0.0103, 0.0097, 0.0101, 0.0096];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.06 : -0.04);
+    const rr = i % 2 === 0 ? armR[i / 2] : gapR[i >> 1];
+    if (i === 0) star.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else star.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  star.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(star, {
+    depth: 0.004,
+    bevelEnabled: true,
+    bevelThickness: 0.0016,
+    bevelSize: 0.0016,
+    bevelSegments: 2,
+    curveSegments: 1,
+  });
+  const starMat = new THREE.MeshStandardMaterial({ color: 0xb4785a, roughness: 0.95, metalness: 0 });
+  const starMesh = new THREE.Mesh(starGeo, starMat);
+  starMesh.rotation.x = -Math.PI / 2;
+  starMesh.rotation.z = 0.62;
+  starMesh.position.set(0.186, 0.001, 0.018);
+  starMesh.castShadow = true;
+  starMesh.receiveShadow = true;
+  g.add(starMesh);
+  // 中心鼓起一点，侧光下有厚度
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 14, 10), starMat);
+  dome.scale.set(1, 0.5, 1);
+  dome.position.set(0.186, 0.0042, 0.018);
+  dome.castShadow = true;
+  g.add(dome);
+  g.add(groundBlob(0.062, 0.062, 0.186, 0.018, 0.62, 0.24));
+
+  return g;
+}
+
+function buildDuskProps() {
+  const g = new THREE.Group();
+
+  // 旧书两本
+  const book = (w, h, d, cloth, x, y, z, yaw) => {
+    const b = new THREE.Group();
+    const pages = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.006, h - 0.007, d - 0.006),
+      new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.9 })
+    );
+    pages.position.y = h / 2;
+    b.add(pages);
+    const coverMat = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.72, metalness: 0 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.0035, d), coverMat);
+    top.position.y = h - 0.0017;
+    b.add(top);
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, 0.0035, d), coverMat);
+    bottom.position.y = 0.0017;
+    b.add(bottom);
+    b.position.set(x, y, z);
+    b.rotation.y = yaw;
+    b.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    return b;
+  };
+  g.add(book(0.145, 0.019, 0.102, 0x3e4a41, -0.175, 0.001, -0.145, 0.34));
+  g.add(book(0.128, 0.016, 0.09, 0x5b3a32, -0.168, 0.021, -0.15, 0.22));
+  g.add(groundBlob(0.19, 0.15, -0.172, -0.147, 0.3, 0.4));
+
+  // 黄铜烛台：桌面上的暖光源
+  const brass = new THREE.MeshStandardMaterial({ color: 0xbc8a4a, metalness: 0.8, roughness: 0.34 });
+  const candle = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.031, 0.007, 28), brass);
+  base.position.y = 0.0035;
+  candle.add(base);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.012, 0.011, 24), brass);
+  cup.position.y = 0.0125;
+  candle.add(cup);
+  const stick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008, 0.0085, 0.032, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf0dfbf, roughness: 0.66 })
+  );
+  stick.position.y = 0.034;
+  candle.add(stick);
+  const wick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0007, 0.0007, 0.005, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.9 })
+  );
+  wick.position.y = 0.051;
+  candle.add(wick);
+  const flame = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0038, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffc26e })
+  );
+  flame.scale.set(0.9, 2.1, 0.9);
+  flame.position.y = 0.057;
+  candle.add(flame);
+  const hale = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex(),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.8,
+    })
+  );
+  hale.scale.set(0.052, 0.052, 1);
+  hale.position.y = 0.057;
+  candle.add(hale);
+  const glow = new THREE.PointLight(0xff9a52, 0.12, 1.1, 2);
+  glow.position.y = 0.06;
+  candle.add(glow);
+  candle.position.set(0.145, 0.001, -0.075);
+  candle.traverse((o) => {
+    if (o.isMesh) o.castShadow = true;
+  });
+  g.add(candle);
+  g.add(groundBlob(0.075, 0.075, 0.145, -0.075, 0, 0.38));
+
+  // 马克杯
+  const mug = new THREE.Group();
+  const mugMat = new THREE.MeshStandardMaterial({ color: 0xe7ddca, roughness: 0.5, metalness: 0 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.025, 0.058, 32, 1, false), mugMat);
+  body.position.y = 0.029;
+  mug.add(body);
+  const inner = new THREE.Mesh(
+    new THREE.CircleGeometry(0.0262, 28),
+    new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.22, metalness: 0 })
+  );
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.y = 0.052;
+  mug.add(inner);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0043, 10, 22, Math.PI * 1.25), mugMat);
+  handle.position.set(0.027, 0.03, 0);
+  handle.rotation.y = Math.PI / 2;
+  handle.rotation.z = -0.35;
+  mug.add(handle);
+  mug.scale.setScalar(0.82);
+  mug.position.set(-0.106, 0.001, 0.151);
+  mug.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  g.add(mug);
+  g.add(groundBlob(0.062, 0.062, -0.106, 0.151, 0, 0.34));
+
+  return g;
+}
+
 export function buildRoom(scene, envMap, themeId = 'desk') {
   const T0 = THEMES[themeId] || THEMES.desk;
-  const wood = makeWoodTextures();
+  const wood = makeWoodTextures(T0.wood || 'desk');
   const plaster = makePlasterTexture();
   const outside = makeOutsideTexture(T0.id);
 
@@ -107,7 +430,7 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     envMapIntensity: T0.wallEnv,
   });
   const frameMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0xefe8da),
+    color: new THREE.Color(T0.frame),
     roughness: 0.52,
     metalness: 0,
     envMapIntensity: 0.5,
@@ -148,7 +471,7 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
   scene.add(box(0.08, 2.8, 2.0, wallMat, 1.34, 0.65, 0.1));
   scene.add(box(2.8, 0.08, 2.4, wallMat, 0, 2.02, -0.2));
 
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x7a5c44, roughness: 0.86, metalness: 0 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: T0.floor, roughness: 0.86, metalness: 0 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.75;
@@ -194,45 +517,16 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
   out.position.set(-1.6, 0.96, -12);
   scene.add(out);
 
-  // 道具：两张小相片 + 铅笔
-  const printMat = new THREE.MeshStandardMaterial({
-    map: makePropPrintTexture(),
-    roughness: 0.9,
-    metalness: 0,
-    side: THREE.DoubleSide,
-  });
-  const cardGeo = new THREE.PlaneGeometry(0.096, 0.134);
-  const card1 = new THREE.Mesh(cardGeo, printMat);
-  card1.rotation.x = -Math.PI / 2;
-  card1.rotation.z = 0.14;
-  card1.position.set(0.225, 0.0012, -0.14);
-  card1.receiveShadow = true;
-  scene.add(card1);
-  const card2 = new THREE.Mesh(cardGeo, printMat);
-  card2.rotation.x = -Math.PI / 2;
-  card2.rotation.z = -0.07;
-  card2.position.set(0.255, 0.0016, -0.02);
-  card2.receiveShadow = true;
-  scene.add(card2);
-
-  const pencil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.0038, 0.0038, 0.17, 12),
-    new THREE.MeshStandardMaterial({ color: 0xc79a3e, roughness: 0.55, metalness: 0.05 })
-  );
-  pencil.rotation.z = Math.PI / 2;
-  pencil.rotation.y = 0.42;
-  pencil.position.set(-0.155, 0.0042, 0.235);
-  pencil.castShadow = true;
-  pencil.receiveShadow = true;
-  scene.add(pencil);
-  const tip = new THREE.Mesh(
-    new THREE.ConeGeometry(0.0038, 0.018, 12),
-    new THREE.MeshStandardMaterial({ color: 0x2a2521, roughness: 0.7 })
-  );
-  tip.rotation.z = -Math.PI / 2;
-  tip.rotation.y = 0.42;
-  tip.position.set(-0.155 + Math.cos(0.42) * 0.094, 0.0042, 0.235 - Math.sin(0.42) * 0.094);
-  scene.add(tip);
+  // 道具组：三套全部建好，按主题切 visible
+  const propGroups = {
+    desk: buildDeskProps(),
+    coast: buildCoastProps(),
+    dusk: buildDuskProps(),
+  };
+  for (const [id, grp] of Object.entries(propGroups)) {
+    grp.visible = id === T0.props;
+    scene.add(grp);
+  }
 
   // 接触阴影
   const shadowTex = makeContactShadow();
@@ -300,6 +594,16 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     deskMat.color.setHex(T.deskTint);
     deskMat.envMapIntensity = T.deskEnv;
     wallMat.envMapIntensity = T.wallEnv;
+    frameMat.color.setHex(T.frame);
+    floorMat.color.setHex(T.floor);
+    // 木料是懒生成 + 缓存的，切过来只换贴图引用，不重建材质
+    const w = makeWoodTextures(T.wood || 'desk');
+    if (deskMat.map !== w.map) {
+      deskMat.map = w.map;
+      deskMat.roughnessMap = w.roughnessMap;
+      deskMat.needsUpdate = true;
+    }
+    for (const [pid, grp] of Object.entries(propGroups)) grp.visible = pid === T.props;
     sun.color.setHex(T.sun.color);
     sun.intensity = T.sun.intensity;
     sun.position.set(...T.sun.pos);
@@ -327,5 +631,10 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     windowRect: WIN,
     tableRect: TABLE,
     setTheme,
+    // 另外两套木料的首帧生成有几百毫秒，空闲时先烘好，换背景才不卡
+    prewarm() {
+      makeWoodTextures('coast');
+      makeWoodTextures('dusk');
+    },
   };
 }

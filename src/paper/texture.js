@@ -382,7 +382,53 @@ export function makeCreaseMap(paper, wingX = 0.013) {
 /**
  * 木桌面：板缝 + 纹理 + 结疤，同时输出颜色与粗糙度。
  */
-export function makeWoodTextures() {
+// 桌面木料三套：书桌是原来那版暖橡木，海边是晒白了的浮木，黄昏是深胡桃。
+// 参数按通道拆开，desk 一栏必须与旧实现的常数逐项一致（否则默认主题会悄悄变色）
+const WOOD_STYLES = {
+  desk: {
+    seed: 4409,
+    base: [190, 151, 110],
+    broad: [24, 18, 13],
+    grain: [26, 20, 14],
+    knot: [74, 50, 32],
+    seam: [0.74, 0.7, 0.68],
+    hue: 12,
+    rough: 0.52,
+    roughGrain: 0.2,
+    roughBroad: 0.08,
+  },
+  coast: {
+    seed: 5501,
+    base: [160, 154, 142],
+    broad: [17, 16, 14],
+    grain: [23, 21, 18],
+    knot: [112, 101, 86],
+    seam: [0.84, 0.82, 0.8],
+    hue: 5,
+    rough: 0.72,
+    roughGrain: 0.16,
+    roughBroad: 0.05,
+  },
+  dusk: {
+    seed: 6607,
+    base: [112, 90, 74],
+    broad: [26, 19, 13],
+    grain: [30, 23, 16],
+    knot: [52, 33, 21],
+    seam: [0.68, 0.64, 0.6],
+    hue: 14,
+    rough: 0.44,
+    roughGrain: 0.24,
+    roughBroad: 0.1,
+  },
+};
+
+const woodCache = new Map();
+
+export function makeWoodTextures(variant = 'desk') {
+  const key = WOOD_STYLES[variant] ? variant : 'desk';
+  if (woodCache.has(key)) return woodCache.get(key);
+  const S = WOOD_STYLES[key];
   const W = 1024;
   const H = 512;
   const { c: cc, ctx: cctx } = canvas2d(W, H);
@@ -390,8 +436,8 @@ export function makeWoodTextures() {
   const cimg = cctx.createImageData(W, H);
   const rimg = rctx.createImageData(W, H);
   const plankH = H / 6;
-  const rng = makeRng(4409);
-  const plankHue = Array.from({ length: 6 }, () => rng.range(-12, 12));
+  const rng = makeRng(S.seed);
+  const plankHue = Array.from({ length: 6 }, () => rng.range(-S.hue, S.hue));
   const knot = { x: W * 0.31, y: H * 0.62, r: 26 };
 
   for (let y = 0; y < H; y++) {
@@ -403,22 +449,22 @@ export function makeWoodTextures() {
       const warp = fbm(x / 260, y / 14 + pi * 7.2, 3, 5) - 0.5;
       const grain = fbm(x / 42 + warp * 1.7, y / 5.5 + pi * 3.1, 4, 9);
       const broad = fbm(x / 340, y / 150, 3, 15);
-      let r = 190 + broad * 24 + grain * 26 + plankHue[pi];
-      let g = 151 + broad * 18 + grain * 20 + plankHue[pi] * 0.8;
-      let b = 110 + broad * 13 + grain * 14 + plankHue[pi] * 0.6;
+      let r = S.base[0] + broad * S.broad[0] + grain * S.grain[0] + plankHue[pi];
+      let g = S.base[1] + broad * S.broad[1] + grain * S.grain[1] + plankHue[pi] * 0.8;
+      let b = S.base[2] + broad * S.broad[2] + grain * S.grain[2] + plankHue[pi] * 0.6;
 
       const kd = Math.hypot((x - knot.x) * 1.0, (y - knot.y) * 2.3);
       if (kd < knot.r) {
         const t = 1 - kd / knot.r;
-        r = r * (1 - t * 0.5) + 74 * t * 0.5;
-        g = g * (1 - t * 0.5) + 50 * t * 0.5;
-        b = b * (1 - t * 0.5) + 32 * t * 0.5;
+        r = r * (1 - t * 0.5) + S.knot[0] * t * 0.5;
+        g = g * (1 - t * 0.5) + S.knot[1] * t * 0.5;
+        b = b * (1 - t * 0.5) + S.knot[2] * t * 0.5;
       }
 
       if (seam) {
-        r *= 0.74;
-        g *= 0.7;
-        b *= 0.68;
+        r *= S.seam[0];
+        g *= S.seam[1];
+        b *= S.seam[2];
       }
 
       cimg.data[i] = Math.min(255, r);
@@ -426,7 +472,7 @@ export function makeWoodTextures() {
       cimg.data[i + 2] = Math.min(255, b);
       cimg.data[i + 3] = 255;
 
-      const rough = Math.min(1, Math.max(0, 0.52 + (1 - grain) * 0.2 + seam * 0.28 - broad * 0.08));
+      const rough = Math.min(1, Math.max(0, S.rough + (1 - grain) * S.roughGrain + seam * 0.28 - broad * S.roughBroad));
       const rv = rough * 255;
       rimg.data[i] = rv;
       rimg.data[i + 1] = rv;
@@ -447,7 +493,9 @@ export function makeWoodTextures() {
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.repeat.set(1.6, 1.6);
 
-  return { map, roughnessMap };
+  const out = { map, roughnessMap };
+  woodCache.set(key, out);
+  return out;
 }
 
 export function makePlasterTexture() {

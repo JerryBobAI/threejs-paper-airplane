@@ -508,6 +508,8 @@ async function init() {
         readyMarked = true;
         window.__ready = true;
         ui.ready();
+        // 换背景要用的另两套木料在空闲时预生成，避免第一次切换卡几百毫秒
+        setTimeout(() => room.prewarm?.(), 900);
       }
     }
   }
