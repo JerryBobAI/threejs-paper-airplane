@@ -574,13 +574,14 @@ export function makeOutsideTexture() {
   return tex;
 }
 
-export function makeEnvTexture() {
+export function makeEnvTexture(kind = 'desk') {
   const W = 1024;
   const H = 512;
   const { c, ctx } = canvas2d(W, H);
   const img = ctx.createImageData(W, H);
 
-  // 房间基调：上方暖白、地平线偏奶油、下方深木色
+  // 三套基调共用一条「上天下地」的球：只换色值曲线，结构不动。
+  // desk 是原来的暖白房间；coast 偏冷白 + 沙木；dusk 是橙紫晚霞压暗地面。
   for (let y = 0; y < H; y++) {
     const v = y / (H - 1);
     for (let x = 0; x < W; x++) {
@@ -588,7 +589,31 @@ export function makeEnvTexture() {
       let r;
       let g;
       let b;
-      if (v < 0.5) {
+      if (kind === 'coast') {
+        if (v < 0.5) {
+          const t = v / 0.5;
+          r = 214 + 26 * t;
+          g = 234 + 12 * t;
+          b = 245 - 4 * t;
+        } else {
+          const t = (v - 0.5) / 0.5;
+          r = 226 - 88 * t;
+          g = 224 - 80 * t;
+          b = 214 - 66 * t;
+        }
+      } else if (kind === 'dusk') {
+        if (v < 0.5) {
+          const t = v / 0.5;
+          r = 150 + 108 * t;
+          g = 108 + 66 * t;
+          b = 146 - 26 * t;
+        } else {
+          const t = (v - 0.5) / 0.5;
+          r = 104 - 62 * t;
+          g = 78 - 44 * t;
+          b = 76 - 42 * t;
+        }
+      } else if (v < 0.5) {
         const t = v / 0.5;
         r = 250 - 26 * t;
         g = 240 - 34 * t;
@@ -607,24 +632,37 @@ export function makeEnvTexture() {
   }
   ctx.putImageData(img, 0, 0);
 
-  // 窗口方向（-x 对应 u≈0/1）的强暖光，以及侧墙的绿色反射
+  // 窗口方向（-x 对应 u≈0/1）的强光，以及侧墙的反光
+  const look =
+    kind === 'coast'
+      ? { warm0: 'rgba(236,248,255,0.92)', warm1: 'rgba(214,236,246,0)',
+          win0: 'rgba(252,255,255,1)', win1: 'rgba(238,250,255,0)',
+          tint0: 'rgba(122,172,190,0.5)', tint1: 'rgba(122,172,190,0)' }
+      : kind === 'dusk'
+        ? { warm0: 'rgba(255,206,148,0.95)', warm1: 'rgba(232,150,110,0)',
+            win0: 'rgba(255,236,206,1)', win1: 'rgba(255,196,140,0)',
+            tint0: 'rgba(206,124,104,0.5)', tint1: 'rgba(206,124,104,0)' }
+        : { warm0: 'rgba(255,246,224,0.95)', warm1: 'rgba(255,236,198,0)',
+            win0: 'rgba(255,252,240,1)', win1: 'rgba(255,246,220,0)',
+            tint0: 'rgba(150,176,112,0.5)', tint1: 'rgba(150,176,112,0)' };
+
   const warm = ctx.createLinearGradient(0, 0, W * 0.3, H);
-  warm.addColorStop(0, 'rgba(255,246,224,0.95)');
-  warm.addColorStop(1, 'rgba(255,236,198,0)');
+  warm.addColorStop(0, look.warm0);
+  warm.addColorStop(1, look.warm1);
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, W * 0.32, H);
 
   ctx.save();
   if ('filter' in ctx) ctx.filter = 'blur(38px)';
   const win = ctx.createRadialGradient(W * 0.02, H * 0.42, 10, W * 0.02, H * 0.42, W * 0.26);
-  win.addColorStop(0, 'rgba(255,252,240,1)');
-  win.addColorStop(1, 'rgba(255,246,220,0)');
+  win.addColorStop(0, look.win0);
+  win.addColorStop(1, look.win1);
   ctx.fillStyle = win;
   ctx.fillRect(0, 0, W * 0.42, H);
 
   const green = ctx.createRadialGradient(W * 0.16, H * 0.58, 8, W * 0.16, H * 0.58, W * 0.2);
-  green.addColorStop(0, 'rgba(150,176,112,0.5)');
-  green.addColorStop(1, 'rgba(150,176,112,0)');
+  green.addColorStop(0, look.tint0);
+  green.addColorStop(1, look.tint1);
   ctx.fillStyle = green;
   ctx.fillRect(0, 0, W * 0.4, H);
   ctx.restore();

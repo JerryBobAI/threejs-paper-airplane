@@ -160,9 +160,9 @@
     stroke-linejoin: round;
   }
 
-  #soundBtn .slash { display: none; }
-  .sound.muted #soundBtn .wave { display: none; }
-  .sound.muted #soundBtn .slash { display: block; }
+  /* 静音不再靠喇叭上的斜线：齿轮降一档亮度，点开「声音」页签还有小点 */
+  .sound.muted #soundBtn { opacity: 0.58; }
+  .sound.muted #soundBtn:hover { opacity: 0.86; }
 
   /* 提示游离在按钮左侧同一行：它一消失，按钮不会跟着跳 38px */
   #soundHint {
@@ -182,6 +182,10 @@
 
   #soundHint:hover { background: rgba(43, 37, 30, 0.9); border-color: transparent; }
 
+  /* 面板展开时提示语会让位，免得压在面板左边像多出来一个按钮。
+     提示在放 breathe 呼吸动画，动画会盖过普通 opacity 声明，得先把动画停掉 */
+  .sound.open #soundHint { animation: none; opacity: 0; visibility: hidden; pointer-events: none; }
+
   @keyframes breathe {
     0%, 100% { opacity: 0.72; }
     50% { opacity: 1; }
@@ -190,8 +194,8 @@
   /* 面板开合照 still-alive 的菜单：从右上角长出来，淡入 + 上移 6px + 缩放 .98。
      不用 [hidden] 开关 display——那样过渡直接跳过，只有淡入没有形变 */
   .sound-panel {
-    width: 220px;
-    padding: 12px 14px 13px;
+    width: 252px;
+    padding: 10px 10px 12px;
     border-radius: 16px;
     border: 1px solid var(--line-glass);
     background: var(--glass-deep);
@@ -200,13 +204,153 @@
     box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     transform-origin: 100% 0;
     opacity: 0;
     transform: translateY(-6px) scale(0.98);
     visibility: hidden;
     pointer-events: none;
     transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+  }
+
+  /* 页签：声音 / 背景。底槽比面板再暗一层，选中项是一枚纸白薄片 */
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(255, 250, 240, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .tabs .tab {
+    padding: 5px 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--ui-faint);
+    transition: background 0.16s ease, color 0.16s ease;
+  }
+
+  .tabs .tab:hover {
+    background: transparent;
+    color: var(--ui-soft);
+    box-shadow: none;
+  }
+
+  .tabs .tab[aria-selected="true"] {
+    background: rgba(255, 250, 240, 0.17);
+    color: var(--ui);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .tabs .tab[data-muted="true"]::after {
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #e79a72;
+    vertical-align: middle;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 2px 4px 0;
+  }
+
+  .pane[hidden] { display: none; }
+
+  .bg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* 背景项是整行按钮：左边一块渐变色卡，中间名称，右边选中圆点 */
+  .bg-list button {
+    display: grid;
+    grid-template-columns: 40px 1fr 14px;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    text-align: left;
+  }
+
+  .bg-list button:hover {
+    background: rgba(255, 250, 240, 0.08);
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow: none;
+  }
+
+  .bg-list button[aria-pressed="true"] {
+    background: rgba(255, 250, 240, 0.14);
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .bg-list .swatch {
+    width: 40px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(165deg, var(--s1) 0%, var(--s2) 58%, var(--s3) 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20), 0 2px 6px rgba(12, 8, 4, 0.24);
+  }
+
+  .bg-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .bg-text b {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--ui);
+  }
+
+  .bg-text em {
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    color: var(--ui-faint);
+  }
+
+  .bg-list .pick {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    transition: background 0.16s ease, border-color 0.16s ease;
+  }
+
+  .bg-list button[aria-pressed="true"] .pick {
+    background: var(--paper-strong);
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: inset 0 0 0 3px rgba(43, 37, 30, 0.42);
+  }
+
+  .bg-note {
+    margin: 0;
+    padding: 0 4px 2px;
+    font-size: 10px;
+    line-height: 1.6;
+    letter-spacing: 0.03em;
+    color: var(--ui-faint);
   }
 
   .sound-panel.open {
@@ -616,7 +760,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 18px;
+    gap: 12px;
     background: #e8dcc6;
     color: var(--ink-soft);
     font-size: 12px;
@@ -626,6 +770,62 @@
   }
 
   #loader.done { opacity: 0; pointer-events: none; }
+
+  /* 加载页：一只线稿纸飞机从左下飞向右上，一路缩小淡出，像飞进远处的窗光里。
+     外层走位移 + 缩放 + 透明度，内层走上下轻摆——两个动画都写 transform，
+     必须分居两层，写在同一元素上后一个会把前一个顶掉 */
+  .flight {
+    position: relative;
+    width: 320px;
+    height: 178px;
+  }
+
+  .plane-wrap {
+    position: absolute;
+    left: 14px;
+    bottom: 30px;
+    width: 76px;
+    height: 76px;
+    animation: flyAway 2s cubic-bezier(0.42, 0.04, 0.58, 0.96) infinite;
+    will-change: transform, opacity;
+  }
+
+  .plane {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: rgba(43, 37, 30, 0.66);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    animation: planeBob 0.9s ease-in-out infinite alternate;
+  }
+
+  /* 近处起步要够大（76px × 1.9 ≈ 144px），终点收到 0.16 才读得出「飞远」 */
+  @keyframes flyAway {
+    0% {
+      transform: translate(0, 24px) scale(1.9);
+      opacity: 0;
+    }
+    12% { opacity: 1; }
+    62% { opacity: 0.96; }
+    100% {
+      transform: translate(228px, -96px) scale(0.16);
+      opacity: 0;
+    }
+  }
+
+  @keyframes planeBob {
+    from { transform: rotate(-3.5deg) translateY(1.5px); }
+    to { transform: rotate(3deg) translateY(-1.5px); }
+  }
+
+  /* 减速偏好下别让飞机停在透明的终点：直接给一个静态中景 */
+  @media (prefers-reduced-motion: reduce) {
+    .plane-wrap { animation: none !important; opacity: 1; transform: translate(118px, -46px) scale(0.6); }
+    .plane { animation: none !important; }
+  }
 
   #loader .bar {
     width: 132px;
@@ -693,30 +893,54 @@
 
   <div class="sound" id="sound">
     <button id="soundHint" type="button" hidden>轻触开声</button>
-    <button id="soundBtn" type="button" aria-pressed="true" aria-label="声音设置" aria-haspopup="dialog">
+    <button id="soundBtn" type="button" aria-label="设置" aria-haspopup="dialog" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 9.5h3.2L11.5 6v12L7.2 14.5H4z"/>
-        <path class="wave" d="M15.2 9.2a4 4 0 0 1 0 5.6"/>
-        <path class="wave" d="M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/>
-        <path class="slash" d="M15 9l6 6M21 9l-6 6"/>
+        <circle cx="12" cy="12" r="3.1"/>
+        <path d="M19.4 13.6a7.9 7.9 0 0 0 0-3.2l1.9-1.4-2-3.5-2.2.9a7.9 7.9 0 0 0-2.8-1.6L14.1 2h-4.2l-.4 2.8a7.9 7.9 0 0 0-2.8 1.6l-2.2-.9-2 3.5 1.9 1.4a7.9 7.9 0 0 0 0 3.2l-1.9 1.4 2 3.5 2.2-.9a7.9 7.9 0 0 0 2.8 1.6l.4 2.8h4.2l.4-2.8a7.9 7.9 0 0 0 2.8-1.6l2.2.9 2-3.5z"/>
       </svg>
     </button>
-    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="声音设置" hidden>
-      <button id="soundOn" type="button" role="switch" aria-checked="true">
-        <span>声音</span>
-        <span class="pill"><i></i></span>
-        <em id="soundOnText">开</em>
-      </button>
-      <label class="vol">
-        <span>音乐</span>
-        <input id="volMusic" type="range" min="0" max="100" step="5" value="45" aria-label="背景音乐音量">
-        <b id="volMusicV">45%</b>
-      </label>
-      <label class="vol">
-        <span>音效</span>
-        <input id="volSfx" type="range" min="0" max="100" step="5" value="80" aria-label="音效音量">
-        <b id="volSfxV">80%</b>
-      </label>
+    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="设置" hidden>
+      <div class="tabs" role="tablist" aria-label="设置分类">
+        <button class="tab" id="tabSound" type="button" role="tab" aria-selected="true" aria-controls="paneSound">声音</button>
+        <button class="tab" id="tabBg" type="button" role="tab" aria-selected="false" aria-controls="paneBg">背景</button>
+      </div>
+      <div class="pane" id="paneSound" role="tabpanel" aria-labelledby="tabSound">
+        <button id="soundOn" type="button" role="switch" aria-checked="true">
+          <span>声音</span>
+          <span class="pill"><i></i></span>
+          <em id="soundOnText">开</em>
+        </button>
+        <label class="vol">
+          <span>音乐</span>
+          <input id="volMusic" type="range" min="0" max="100" step="5" value="45" aria-label="背景音乐音量">
+          <b id="volMusicV">45%</b>
+        </label>
+        <label class="vol">
+          <span>音效</span>
+          <input id="volSfx" type="range" min="0" max="100" step="5" value="80" aria-label="音效音量">
+          <b id="volSfxV">80%</b>
+        </label>
+      </div>
+      <div class="pane" id="paneBg" role="tabpanel" aria-labelledby="tabBg" hidden>
+        <div class="bg-list" id="bgList">
+          <button type="button" data-theme="desk" aria-pressed="true">
+            <span class="swatch" style="--s1:#f6efd8;--s2:#a9b889;--s3:#55663f"></span>
+            <span class="bg-text"><b>窗边书桌</b><em>午后 · 树影</em></span>
+            <span class="pick" aria-hidden="true"></span>
+          </button>
+          <button type="button" data-theme="coast" aria-pressed="false">
+            <span class="swatch" style="--s1:#d8edf4;--s2:#8dc0cd;--s3:#2f6c7c"></span>
+            <span class="bg-text"><b>海边</b><em>海风 · 正午</em></span>
+            <span class="pick" aria-hidden="true"></span>
+          </button>
+          <button type="button" data-theme="dusk" aria-pressed="false">
+            <span class="swatch" style="--s1:#f6d3a0;--s2:#d8895f;--s3:#5d4157"></span>
+            <span class="bg-text"><b>黄昏</b><em>落日 · 长影</em></span>
+            <span class="pick" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="bg-note">换背景只改窗外的天色与光线，纸飞机留在同一张桌上。</p>
+      </div>
     </div>
   </div>
 
@@ -751,6 +975,14 @@
 </div>
 
 <div id="loader">
+  <div class="flight" aria-hidden="true">
+    <div class="plane-wrap">
+      <svg class="plane" viewBox="0 0 64 64">
+        <path d="M5 31 L59 6 L39 60 L31 39 Z" />
+        <path d="M31 39 L59 6" />
+      </svg>
+    </div>
+  </div>
   <div>正在布置书桌</div>
   <div class="bar"><i></i></div>
 </div>

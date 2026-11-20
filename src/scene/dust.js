@@ -28,13 +28,14 @@ void main() {
 
 const FRAG = `
 uniform float uOpacity;
+uniform vec3 uColor;
 varying float vAlpha;
 
 void main() {
   float d = length(gl_PointCoord - vec2(0.5));
   float a = smoothstep(0.5, 0.06, d) * vAlpha * uOpacity;
   if (a < 0.002) discard;
-  gl_FragColor = vec4(1.0, 0.93, 0.82, a);
+  gl_FragColor = vec4(uColor, a);
 }
 `;
 
@@ -68,6 +69,7 @@ export function buildDust() {
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uOpacity: { value: 0.32 },
+      uColor: { value: new THREE.Color(1.0, 0.93, 0.82) },
     },
     transparent: true,
     depthWrite: false,
@@ -82,6 +84,11 @@ export function buildDust() {
     update(t, pixelRatio) {
       mat.uniforms.uTime.value = t;
       mat.uniforms.uPixelRatio.value = pixelRatio;
+    },
+    // 背景换了，浮尘的亮度和色温跟着走（海边的尘偏冷白，黄昏偏橙）
+    setMood(opacity, rgb) {
+      mat.uniforms.uOpacity.value = 0.32 * opacity;
+      mat.uniforms.uColor.value.setRGB(rgb[0], rgb[1], rgb[2]);
     },
   };
 }

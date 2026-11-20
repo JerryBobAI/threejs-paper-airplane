@@ -1,0 +1,299 @@
+// 背景主题：一套背景 = 窗外景片 + 天光 + 墙面 + 桌面 + 环境反射
+// desk 沿用原来的绿意窗外；coast / dusk 是新增的两套景片（懒生成 + 缓存）
+import * as THREE from 'three';
+import { makeRng } from '../rng.js';
+import { makeOutsideTexture as makeDeskOutside } from '../paper/texture.js';
+
+export const THEMES = {
+  desk: {
+    id: 'desk',
+    label: '窗边书桌',
+    hint: '午后 · 树影',
+    swatch: ['#f6efd8', '#a9b889', '#55663f'],
+    background: 0xe8dcc6,
+    wall: 0xf2ecdf,
+    deskTint: 0xffffff,
+    sun: { color: 0xffedd6, intensity: 2.7, pos: [-0.1, 1.35, -1.6] },
+    hemi: { sky: 0xfff2dc, ground: 0x6b4f3a, intensity: 0.5 },
+    fill: { color: 0xfff0db, intensity: 0.45 },
+    deskEnv: 0.5,
+    wallEnv: 0.35,
+    patch: 0xffffff,
+    dust: 1,
+    dustColor: [1.0, 0.93, 0.82],
+  },
+  coast: {
+    id: 'coast',
+    label: '海边',
+    hint: '海风 · 正午',
+    swatch: ['#d8edf4', '#8dc0cd', '#2f6c7c'],
+    background: 0xdde8e8,
+    wall: 0xf0f4f1,
+    deskTint: 0xfff6e8,
+    sun: { color: 0xfff6e6, intensity: 3.1, pos: [-0.35, 1.5, -1.7] },
+    hemi: { sky: 0xeaf5ff, ground: 0x8a7f6d, intensity: 0.66 },
+    fill: { color: 0xe6f1f8, intensity: 0.52 },
+    deskEnv: 0.42,
+    wallEnv: 0.28,
+    patch: 0xf3f8ff,
+    dust: 0.72,
+    dustColor: [0.93, 0.97, 1.0],
+  },
+  dusk: {
+    id: 'dusk',
+    label: '黄昏',
+    hint: '落日 · 长影',
+    swatch: ['#f6d3a0', '#d8895f', '#5d4157'],
+    background: 0x6b4b45,
+    wall: 0xecdfd0,
+    deskTint: 0xf7e6d0,
+    sun: { color: 0xffcf9a, intensity: 3.4, pos: [-0.3, 1.0, -1.8] },
+    hemi: { sky: 0xffd9b0, ground: 0x4f3a33, intensity: 0.58 },
+    fill: { color: 0xffd9b4, intensity: 0.38 },
+    deskEnv: 0.55,
+    wallEnv: 0.32,
+    patch: 0xffcf96,
+    dust: 1.15,
+    dustColor: [1.0, 0.8, 0.58],
+  },
+};
+
+export const THEME_ORDER = ['desk', 'coast', 'dusk'];
+
+function canvas2d(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return { c, ctx: c.getContext('2d', { willReadFrequently: true }) };
+}
+
+// 海边：远处水平线落在窗洞中部，海面往下压深，地平线上一道太阳反光
+function makeCoastOutside() {
+  const W = 1024;
+  const H = 1024;
+  const { c, ctx } = canvas2d(W, H);
+  const rng = makeRng(1403);
+  // 窗外实际只露出景片 u≈0.23–0.38、v≈0.66–0.80 的一条横带（低机位斜看窗外），
+  // 地平线与太阳都必须落进这条带，否则窗口里只剩一片均匀的色块
+  const horizon = H * 0.7;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#7fb8dd');
+  sky.addColorStop(0.6, '#a9d3e8');
+  sky.addColorStop(0.9, '#d8ecf2');
+  sky.addColorStop(1, '#f2f8f6');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, horizon);
+
+  // 云：低饱和的横向云团，越靠近地平线越薄
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(26px)';
+  for (let i = 0; i < 16; i++) {
+    const x = rng.range(-80, W + 80);
+    const y = rng.range(H * 0.3, horizon * 0.92);
+    const rx = rng.range(70, 240);
+    const ry = rng.range(14, 42);
+    ctx.fillStyle = `rgba(255,255,255,${rng.range(0.18, 0.46).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 海面：近岸更深，贴近地平线泛灰白
+  const sea = ctx.createLinearGradient(0, horizon, 0, H);
+  sea.addColorStop(0, '#cfe3df');
+  sea.addColorStop(0.04, '#8fb9bf');
+  sea.addColorStop(0.15, '#5b93a2');
+  sea.addColorStop(0.5, '#38707f');
+  sea.addColorStop(1, '#24586a');
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, horizon, W, H - horizon);
+
+  // 地平线：一条极淡的远岸
+  ctx.fillStyle = 'rgba(120,150,150,0.28)';
+  ctx.fillRect(0, horizon - 2, W, 3);
+
+  // 太阳反光：竖直亮带，近处铺开
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(24px)';
+  const sunX = W * 0.31;
+  const beam = ctx.createLinearGradient(0, horizon, 0, H);
+  beam.addColorStop(0, 'rgba(255,252,238,0.92)');
+  beam.addColorStop(0.35, 'rgba(255,248,226,0.34)');
+  beam.addColorStop(1, 'rgba(255,246,220,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(sunX - 60, horizon);
+  ctx.lineTo(sunX + 60, horizon);
+  ctx.lineTo(sunX + 210, H);
+  ctx.lineTo(sunX - 210, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // 高光碎屑：贴在水面上的短亮横线
+  for (let i = 0; i < 90; i++) {
+    const t = rng.next();
+    const y = horizon + t * (H - horizon) * 0.95;
+    const spread = 40 + t * 190;
+    const x = sunX + rng.range(-spread, spread);
+    const len = 4 + t * 34;
+    ctx.fillStyle = `rgba(255,251,238,${(0.5 - t * 0.34).toFixed(2)})`;
+    ctx.fillRect(x, y, len, 1.6 + t * 2.2);
+  }
+  ctx.restore();
+
+  // 波纹：越远越密，近处稀疏而长
+  ctx.save();
+  for (let i = 0; i < 220; i++) {
+    const t = rng.next();
+    const y = horizon + t * t * (H - horizon);
+    const x = rng.range(-60, W + 60);
+    const len = 12 + t * 110;
+    ctx.strokeStyle = `rgba(${210 + t * 20},${230 - t * 30},${232 - t * 26},${(0.06 + t * 0.16).toFixed(2)})`;
+    ctx.lineWidth = 0.7 + t * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len, y + rng.range(-2, 2));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 右侧远处一小块礁石岛，给水平线一个落点
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(5px)';
+  ctx.fillStyle = 'rgba(84,104,102,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.34, horizon + 2);
+  ctx.quadraticCurveTo(W * 0.365, horizon - 22, W * 0.395, horizon + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 黄昏：低垂的太阳压在远山脊线上，云带被染成橙紫，适合放飞
+function makeDuskOutside() {
+  const W = 1024;
+  const H = 1024;
+  const { c, ctx } = canvas2d(W, H);
+  const rng = makeRng(2711);
+  // 同海边：地平线与太阳落在窗外可见带（u≈0.23–0.38 / v≈0.66–0.80）
+  const horizon = H * 0.72;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#4a3a5e');
+  sky.addColorStop(0.35, '#8d5a6e');
+  sky.addColorStop(0.62, '#cf7f66');
+  sky.addColorStop(0.85, '#f2a869');
+  sky.addColorStop(1, '#f9c98d');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, horizon);
+
+  // 太阳：贴在地平线上方一点，光晕铺开
+  const sunX = W * 0.30;
+  const sunY = horizon - H * 0.055;
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(30px)';
+  const glow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, W * 0.22);
+  glow.addColorStop(0, 'rgba(255,244,214,0.98)');
+  glow.addColorStop(0.18, 'rgba(255,224,166,0.6)');
+  glow.addColorStop(1, 'rgba(255,190,120,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, horizon + H * 0.1);
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(255,247,224,0.95)';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, W * 0.021, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 云带：横向拉长的橙紫色块
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(16px)';
+  for (let i = 0; i < 22; i++) {
+    const x = rng.range(-100, W + 100);
+    const y = rng.range(H * 0.42, horizon * 0.9);
+    const rx = rng.range(80, 280);
+    const ry = rng.range(5, 20);
+    const warm = y > horizon * 0.45;
+    ctx.fillStyle = warm
+      ? `rgba(255,${Math.round(170 + rng.next() * 50)},${Math.round(120 + rng.next() * 50)},${rng.range(0.16, 0.4).toFixed(2)})`
+      : `rgba(${Math.round(110 + rng.next() * 50)},${Math.round(80 + rng.next() * 40)},${Math.round(110 + rng.next() * 50)},${rng.range(0.18, 0.36).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 远山：两层剪影，近层更深
+  const ridge = (baseY, amp, color, seed) => {
+    const r = makeRng(seed);
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, baseY);
+    let x = 0;
+    while (x < W) {
+      const step = r.range(40, 110);
+      const y = baseY - Math.abs(Math.sin((x / W) * Math.PI * r.range(1.5, 3.2) + r.next())) * amp;
+      ctx.lineTo(x + step, y);
+      x += step;
+    }
+    ctx.lineTo(W, baseY);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(3px)';
+  ridge(horizon + 4, H * 0.022, 'rgba(96,66,80,0.72)', 881);
+  ctx.restore();
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(1.5px)';
+  ridge(horizon + 14, H * 0.032, 'rgba(64,44,56,0.88)', 883);
+  ctx.restore();
+
+  // 地面：背光的田野，往画面下缘彻底压暗
+  const land = ctx.createLinearGradient(0, horizon + 26, 0, H);
+  land.addColorStop(0, '#4a3542');
+  land.addColorStop(0.5, '#372a33');
+  land.addColorStop(1, '#241d24');
+  ctx.fillStyle = land;
+  ctx.fillRect(0, horizon + 26, W, H - horizon - 26);
+
+  // 天上几只归鸟：纸飞机飞出去的时候有个同伴
+  ctx.save();
+  if ('filter' in ctx) ctx.filter = 'blur(1.2px)';
+  ctx.strokeStyle = 'rgba(52,36,44,0.6)';
+  ctx.lineWidth = 2.2;
+  const bird = (bx, by, s) => {
+    ctx.beginPath();
+    ctx.moveTo(bx - s, by);
+    ctx.quadraticCurveTo(bx - s * 0.4, by - s * 0.62, bx, by);
+    ctx.quadraticCurveTo(bx + s * 0.4, by - s * 0.62, bx + s, by);
+    ctx.stroke();
+  };
+  bird(W * 0.245, H * 0.665, 15);
+  bird(W * 0.285, H * 0.645, 11);
+  bird(W * 0.32, H * 0.68, 9);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const outsideCache = new Map();
+export function makeOutsideTexture(kind) {
+  if (!outsideCache.has(kind)) {
+    outsideCache.set(
+      kind,
+      kind === 'coast' ? makeCoastOutside() : kind === 'dusk' ? makeDuskOutside() : makeDeskOutside()
+    );
+  }
+  return outsideCache.get(kind);
+}
