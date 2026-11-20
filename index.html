@@ -774,19 +774,23 @@
   /* 加载页：一只线稿纸飞机从左下飞向右上，一路缩小淡出，像飞进远处的窗光里。
      外层走位移 + 缩放 + 透明度，内层走上下轻摆——两个动画都写 transform，
      必须分居两层，写在同一元素上后一个会把前一个顶掉 */
+  /* 透视容器：消失点定在偏右上，飞机沿 z 轴从镜头前跃进远处时会自然收向它 */
   .flight {
     position: relative;
-    width: 320px;
-    height: 178px;
+    width: 360px;
+    height: 200px;
+    perspective: 380px;
+    perspective-origin: 58% 32%;
   }
 
   .plane-wrap {
     position: absolute;
-    left: 14px;
-    bottom: 30px;
+    left: 10px;
+    bottom: 16px;
     width: 76px;
     height: 76px;
-    animation: flyAway 2s cubic-bezier(0.42, 0.04, 0.58, 0.96) infinite;
+    transform-style: preserve-3d;
+    animation: flyAway 2.4s cubic-bezier(0.25, 0.15, 0.4, 1) infinite;
     will-change: transform, opacity;
   }
 
@@ -802,16 +806,18 @@
     animation: planeBob 0.9s ease-in-out infinite alternate;
   }
 
-  /* 近处起步要够大（76px × 1.9 ≈ 144px），终点收到 0.16 才读得出「飞远」 */
+  /* 真实纵深的来源是 z：从镜头前（+160px）冲到远处（-520px），近大远小由透视算。
+     整段只给一条缓出曲线：起跳快、越远越慢，中途不再分段，否则屏幕位移会忽然停顿，
+     又读成平面滑行。旋转是爬升转平飞的姿态变化 */
   @keyframes flyAway {
     0% {
-      transform: translate(0, 24px) scale(1.9);
+      transform: translate3d(-18px, 66px, 160px) rotate(-9deg);
       opacity: 0;
     }
-    12% { opacity: 1; }
-    62% { opacity: 0.96; }
+    10% { opacity: 1; }
+    65% { opacity: 0.9; }
     100% {
-      transform: translate(228px, -96px) scale(0.16);
+      transform: translate3d(112px, -72px, -640px) rotate(2deg);
       opacity: 0;
     }
   }
@@ -823,7 +829,7 @@
 
   /* 减速偏好下别让飞机停在透明的终点：直接给一个静态中景 */
   @media (prefers-reduced-motion: reduce) {
-    .plane-wrap { animation: none !important; opacity: 1; transform: translate(118px, -46px) scale(0.6); }
+    .plane-wrap { animation: none !important; opacity: 1; transform: translate3d(52px, -16px, -150px) rotate(-3deg); }
     .plane { animation: none !important; }
   }
 
@@ -939,7 +945,7 @@
             <span class="pick" aria-hidden="true"></span>
           </button>
         </div>
-        <p class="bg-note">换背景只改窗外的天色与光线，纸飞机留在同一张桌上。</p>
+        <p class="bg-note">每一套景连桌子一起换：木料、地板、窗框和桌边的小物都跟着走，纸还是这张纸。</p>
       </div>
     </div>
   </div>
