@@ -366,9 +366,13 @@ function buildDuskProps() {
   hale.scale.set(0.052, 0.052, 1);
   hale.position.y = 0.057;
   candle.add(hale);
+  // 烛光的点光源不进道具组：组的 visible 一关，场景里的光源数量就变，
+  // 所有材质的着色器要整体重编译（实测第一次切黄昏卡 150ms）。
+  // 它挂到组外、由 buildRoom 常驻场景，非黄昏时强度归零
   const glow = new THREE.PointLight(0xff9a52, 0.12, 1.1, 2);
-  glow.position.y = 0.06;
-  candle.add(glow);
+  glow.position.set(0.145, 0.061, -0.075);
+  g.add(glow);
+  g.userData.candleGlow = glow;
   candle.position.set(0.145, 0.001, -0.075);
   candle.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
@@ -527,6 +531,11 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     grp.visible = id === T0.props;
     scene.add(grp);
   }
+  // 烛光常驻场景（理由见 buildDuskProps），只在黄昏点亮
+  const candleGlow = propGroups.dusk.userData.candleGlow;
+  propGroups.dusk.remove(candleGlow);
+  candleGlow.intensity = T0.props === 'dusk' ? 0.12 : 0;
+  scene.add(candleGlow);
 
   // 接触阴影
   const shadowTex = makeContactShadow();
@@ -596,14 +605,16 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     wallMat.envMapIntensity = T.wallEnv;
     frameMat.color.setHex(T.frame);
     floorMat.color.setHex(T.floor);
-    // 木料是懒生成 + 缓存的，切过来只换贴图引用，不重建材质
+    // 木料是懒生成 + 缓存的，切过来只换贴图引用。
+    // 这里不设 needsUpdate：贴图换引用不需要重编译着色器，设了反而会在
+    // 点击那一刻强制走一遍材质更新，切换更顿
     const w = makeWoodTextures(T.wood || 'desk');
     if (deskMat.map !== w.map) {
       deskMat.map = w.map;
       deskMat.roughnessMap = w.roughnessMap;
-      deskMat.needsUpdate = true;
     }
     for (const [pid, grp] of Object.entries(propGroups)) grp.visible = pid === T.props;
+    candleGlow.intensity = T.props === 'dusk' ? 0.12 : 0;
     sun.color.setHex(T.sun.color);
     sun.intensity = T.sun.intensity;
     sun.position.set(...T.sun.pos);
@@ -631,10 +642,32 @@ export function buildRoom(scene, envMap, themeId = 'desk') {
     windowRect: WIN,
     tableRect: TABLE,
     setTheme,
-    // 另外两套木料的首帧生成有几百毫秒，空闲时先烘好，换背景才不卡
-    prewarm() {
-      makeWoodTextures('coast');
-      makeWoodTextures('dusk');
+    // 三套道具组的材质要等第一次显示时才编译着色器（烛光的 Sprite 最明显），
+    // 提前把组临时打开编译一遍，切过去就不会顿一下。
+    // 着色器变体按渲染目标区分：直接渲到屏幕是 srgb，渲进后处理的 HDR target
+    // 是 srgb-linear。compile() 在默认状态下只烘出屏幕版，场景里第一次用到
+    // linear 版还得现编（实测 150ms）。临时挂一个线性 RT 再编译，两种都齐
+    warmProps(renderer, camera) {
+      const prev = {};
+      for (const [pid, grp] of Object.entries(propGroups)) {
+        prev[pid] = grp.visible;
+        grp.visible = true;
+      }
+      const rt = new THREE.WebGLRenderTarget(4, 4);
+      renderer.setRenderTarget(rt);
+      renderer.compile(scene, camera);
+      renderer.setRenderTarget(null);
+      rt.dispose();
+      for (const [pid, grp] of Object.entries(propGroups)) grp.visible = prev[pid];
+    },
+    // 空闲时预生成某套主题的贴图（木料 + 景片），返回给主线程提前上传 GPU
+    prewarm(id) {
+      const T = THEMES[id];
+      if (!T) return null;
+      return {
+        wood: makeWoodTextures(T.wood || 'desk'),
+        outside: makeOutsideTexture(id),
+      };
     },
   };
 }

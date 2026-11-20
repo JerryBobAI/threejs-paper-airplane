@@ -4,11 +4,14 @@ import { fbm, hash2, makeRng } from '../rng.js';
 
 const FONT_SERIF = 'Georgia, "Iowan Old Style", "Times New Roman", serif';
 
-function canvas2d(w, h) {
+// read=true 的画布允许 CPU 回读（getImageData），会退回软件绘制；
+// 只画不读的画布不要开这个标记，否则上传 GPU 前要先从 CPU 端拷一次，
+// 1024 的景片实测多花 200~2000ms
+function canvas2d(w, h, read = false) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctx = c.getContext('2d', read ? { willReadFrequently: true } : undefined);
   return { c, ctx };
 }
 
@@ -304,7 +307,7 @@ export function makePaperFiber() {
 export function makeCreaseMap(paper, wingX = 0.013) {
   const W = 512;
   const H = 1024;
-  const { c, ctx } = canvas2d(W, H);
+  const { c, ctx } = canvas2d(W, H, true);
   const { W: pw, H: ph } = paper;
   const u = (x) => (x / pw + 0.5) * W;
   const v = (y) => (1 - y / ph) * H;

@@ -78,7 +78,7 @@ async function init() {
   const T0 = THEMES[themeId];
   scene.background = new THREE.Color(T0.background);
 
-  let envRT = buildEnvironment(renderer, themeId);
+  const envRT = buildEnvironment(renderer, themeId);
   const room = buildRoom(scene, envRT.texture, themeId);
   const dust = buildDust();
   dust.setMood(T0.dust, T0.dustColor);
@@ -236,16 +236,47 @@ async function init() {
   window.__recipe = recipeId;
   window.__theme = themeId;
 
-  // 换背景：材质与灯光参数由 room 改，环境反射要重建一次 PMREM（几十毫秒）
+  // 换背景：材质与灯光参数由 room 改，环境反射换成该主题烘好的 PMREM
+  const envCache = new Map([[themeId, envRT]]);
+
+  // 空闲时把另外两套主题的贴图与 PMREM 提前烘好、上传到 GPU。
+  // 不预热的话，第一次切到某套背景要在点击那一刻生成木纹/景片、还编译 PMREM，
+  // 主线程会被按下去半秒到两秒，读起来就是「切场景很卡」
+  let propsWarmed = false;
+  function warmThemes(ids) {
+    const id = ids.shift();
+    if (!id) return;
+    // 第一轮先把三套道具的材质编译掉（第一次进黄昏那盏烛光的 Sprite 要 150ms）
+    if (!propsWarmed) {
+      propsWarmed = true;
+      room.warmProps?.(renderer, rig.camera);
+    }
+    const t = room.prewarm(id);
+    if (t) {
+      renderer.initTexture(t.wood.map);
+      renderer.initTexture(t.wood.roughnessMap);
+      renderer.initTexture(t.outside);
+    }
+    if (!envCache.has(id)) {
+      const rt = buildEnvironment(renderer, id);
+      envCache.set(id, rt);
+      renderer.initTexture(rt.texture);
+    }
+    setTimeout(() => warmThemes(ids), 140);
+  }
+
   function setTheme(id) {
     const T = THEMES[id];
     if (!T || id === themeId) return;
     themeId = id;
     room.setTheme(id);
-    const old = envRT;
-    envRT = buildEnvironment(renderer, id);
-    scene.environment = envRT.texture;
-    old?.dispose();
+    let rt = envCache.get(id);
+    if (!rt) {
+      rt = buildEnvironment(renderer, id);
+      envCache.set(id, rt);
+      renderer.initTexture(rt.texture);
+    }
+    if (scene.environment !== rt.texture) scene.environment = rt.texture;
     dust.setMood(T.dust, T.dustColor);
     localStorage.setItem('paper-theme', id);
     ui.setTheme(id);
@@ -508,8 +539,8 @@ async function init() {
         readyMarked = true;
         window.__ready = true;
         ui.ready();
-        // 换背景要用的另两套木料在空闲时预生成，避免第一次切换卡几百毫秒
-        setTimeout(() => room.prewarm?.(), 900);
+        // 换背景要用的贴图与 PMREM 在空闲时分批预生成，避免第一次切换卡一下
+        setTimeout(() => warmThemes(Object.keys(THEMES).filter((t) => t !== themeId)), 700);
       }
     }
   }
@@ -555,6 +586,7 @@ async function init() {
     recipes: RECIPES,
     paper,
     audio,
+    room,
   };
   window.__setProgress = seek;
   window.__progress = progress;
