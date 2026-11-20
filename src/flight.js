@@ -1,13 +1,19 @@
 // 放飞：三次贝塞尔轨迹 + 切线姿态，返回时原地弹回
 import * as THREE from 'three';
 
-// 航迹朝窗户飞出去：经过窗洞（x∈[-0.5,0.5]、y>-0.08）穿到窗外绿意里
+// 航迹朝窗户飞出去：经过窗洞（x∈[-0.5,0.5]、y>-0.08）穿到窗外的远景里。
+// 终点要留在景片（z=-12）之前、但足够远：飞机得飞到只剩一个小点再淡出，
+// 不能停在绿意前当摆设。
 const P0 = new THREE.Vector3(0, 0.004, 0);
 const C1 = new THREE.Vector3(0.02, 0.07, -0.16);
 const C2 = new THREE.Vector3(-0.34, 0.16, -0.62);
-const P1 = new THREE.Vector3(-0.42, 0.20, -1.45);
+const P1 = new THREE.Vector3(-1.7, 0.95, -9.5);
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 function bezier(p0, c1, c2, p1, t, out) {
   const it = 1 - t;
@@ -70,6 +76,14 @@ export class Flight {
 
   get active() {
     return this.mode === 'flying';
+  }
+
+  /** 越飞越淡：按真实纵深淡出（不是按时间），飞机先缩成小点，再融进远景 */
+  get opacity() {
+    if (this.mode === 'flying') return 1 - smoothstep(4.5, 8.8, -this.group.position.z);
+    if (this.mode === 'done') return 0;
+    if (this.mode === 'returning') return smoothstep(0, 0.4, this._returnT);
+    return 1;
   }
 
   get position() {

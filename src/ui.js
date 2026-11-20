@@ -82,7 +82,7 @@ export function createUI({ onFold, onSeek, onSeekStart, onUpload, onFit, onRetri
         ? '点一下纸飞机放飞 · 单指拖拽环视 · 双指捏合缩放'
         : '点一下纸飞机放飞 · 拖拽环视 · 滚轮缩放';
     else if (isFlying) hints.textContent = '它飞出去了。';
-    else if (isAway) hints.textContent = '窗外的那一小点，是它。';
+    else if (isAway) hints.textContent = '它飞远了，融进窗外的绿意里。';
   };
 
   const setState = (next) => {

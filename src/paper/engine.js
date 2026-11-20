@@ -330,13 +330,17 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
       const isFlipped = (face) => face.tag === 'top';
       // 不能只排除 top：上一步刚给翻盖翼打了 wingTop，否则它会被再转一次
       const isStatic = (face) => face.tag !== 'top' && face.tag !== 'wingTop';
-      const topAngle = Math.PI * fFold + (Math.PI / 2 + R.dihedral) * open;
-      const bottomAngle = (Math.PI / 2 - R.dihedral) * open;
-      // 相纸只印一面：把翻盖动作交给合身时留在上面的那半，成品朝外的是印花面
-      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isStatic, tag: 'wingTop' });
-      if (bottomAngle > 0) {
-        faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isFlipped });
-      }
+      // 相纸只印一面。合身时翻过来的那半是白背朝上，翻盖只能选这一层：
+      // 折起过程里镜头看到的是白纸背，照片不会提前露出来。
+      //
+      // 展翼要两片印花都朝镜头：合身时两层的印花朝向相反，而对称的 V 形要求两翼
+      // 绕翼根线异号折（θ 与 −θ）。同号折会让一片印花朝上、另一片翻进机身，
+      // 还会把一侧翼尖压到桌面下方——看过去像顶棚不像飞机。
+      const beta = Math.PI / 2 - R.dihedral;
+      const topAngle = Math.PI * fFold - (Math.PI - beta) * open;
+      const bottomAngle = -beta * open;
+      faces = foldSheet(faces, d.wing, topAngle, { levelShift: 1, select: isFlipped, tag: 'wingTop' });
+      faces = foldSheet(faces, d.wing, bottomAngle, { levelShift: 1, select: isStatic });
     }
   }
 

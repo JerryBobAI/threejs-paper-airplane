@@ -325,11 +325,14 @@ async function init() {
       // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
       rebuildPrint(img);
       audio.paperFlip();
-      // 飞机已经飞出窗外时，换照片要能看见：让它回到桌面上，用新照片重新摆好
-      if (state === 'away') {
-        flight.reset();
-        setState('ready');
-      }
+      // 换照片回到初始状态：整张纸摊平，由用户重新点「折成飞机」再开始，
+      // 不自动折（自动折会把还没看的新照片直接卷走）
+      auto = false;
+      flight.reset();
+      progress = 0;
+      lastBuilt = -1;
+      applyProgress(true);
+      setState('photo');
     } catch {
       ui.toast('这张图读不出来，换一张试试。');
     }
@@ -409,6 +412,7 @@ async function init() {
     audio.update();
 
     if (flight.mode === 'flying' || flight.mode === 'returning') flight.update(dt);
+    paper.setOpacity(flight.opacity);
 
     // 停放时的机头朝向：成品朝窗户，没折完则回正
     if (flight.mode === 'idle') {
