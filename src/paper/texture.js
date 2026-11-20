@@ -27,10 +27,21 @@ function noiseTile(size, seed) {
   return c;
 }
 
+// 铺满模式的取景：横图按高度铺满之后纵向没有余量，照片顶端（天空）落在纸的
+// 机头端。机头是面积最大、最正对镜头的一片，于是成品中间是一块纯蓝天——看着
+// 像「没印上」。整张照片铺满时天空占纸面 58%；这里放大一点、底边对齐，裁掉
+// 顶部那段空天，天空降到纸面约 50%，森林和湖落到两翼上。
+//
+// 注意这块天空去不干净：机头折片在纸面 y 119–210mm，天空要整个让开得放大到
+// 2.4 倍，那时只剩照片底部 9% 的画面、分辨率也撑不住。所以 1.19 是「多给前景」
+// 和「别把照片裁没」之间的折中，机头仍会吃到一小片天空。
+const COVER_ZOOM = 1.19;
+
 function drawContained(ctx, img, x, y, w, h, mode) {
   const iw = img.naturalWidth || img.width || 1;
   const ih = img.naturalHeight || img.height || 1;
-  const scale = mode === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+  const base = mode === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+  const scale = base * (mode === 'cover' ? COVER_ZOOM : 1);
   const dw = iw * scale;
   const dh = ih * scale;
   ctx.save();
@@ -51,7 +62,14 @@ function drawContained(ctx, img, x, y, w, h, mode) {
     );
     if ('filter' in ctx) ctx.filter = 'none';
   }
-  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  // cover 底对齐（配合上面的放大，等于裁掉照片顶部一段）；contain 居中
+  ctx.drawImage(
+    img,
+    x + (w - dw) / 2,
+    mode === 'cover' ? y + (h - dh) : y + (h - dh) / 2,
+    dw,
+    dh
+  );
   ctx.restore();
 }
 
@@ -132,7 +150,8 @@ function drawFallbackPhoto(ctx, x, y, w, h, seed = 7) {
 }
 
 /**
- * 相纸印花：A5 相纸比例，照片区 + 底部留白 + 细边框
+ * 相纸印花：A5 相纸比例。
+ * cover = 满幅印到纸边（无白边、无标题带）；contain = 相纸白边 + 底部标题带。
  */
 export function makePrintCanvas(image, mode = 'contain', seed = 17) {
   const W = 1024;
@@ -142,12 +161,15 @@ export function makePrintCanvas(image, mode = 'contain', seed = 17) {
   ctx.fillStyle = '#fbf7ec';
   ctx.fillRect(0, 0, W, H);
 
-  // 白边和标题带压到最小：折完之后纸面大片留白会变成机翼上一块白板，
-  // 整架飞机读起来像两张交叉的卡片；留一圈细边就够了
-  const px = 26;
-  const py = 26;
+  // 铺满模式必须真的印到纸边。留白边时折完翼的外缘会挂一圈奶白细边——
+  // 成品看上去像「照片没印到纸边」；底部那条 16mm 标题带更糟，它正好落在
+  // 翼的后缘，字被折线切成半截（A MOMENT, FOLDED → A MODEL）。
+  // 所以 cover = 满幅无白边、不印标题；contain 才保留相纸白边与标题带。
+  const bleed = mode === 'cover';
+  const px = bleed ? 0 : 26;
+  const py = bleed ? 0 : 26;
   const pw = W - px * 2;
-  const ph = 1310;
+  const ph = bleed ? H : 1310;
 
   if (image) {
     drawContained(ctx, image, px, py, pw, ph, mode);
@@ -155,19 +177,21 @@ export function makePrintCanvas(image, mode = 'contain', seed = 17) {
     drawFallbackPhoto(ctx, px, py, pw, ph, seed);
   }
 
-  // 相片外沿一条极细的压痕
-  ctx.strokeStyle = 'rgba(120,110,96,0.28)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+  if (!bleed) {
+    // 相片外沿一条极细的压痕
+    ctx.strokeStyle = 'rgba(120,110,96,0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
 
-  // 底部文字（压在窄条里，不抢纸面）
-  ctx.fillStyle = '#5f574b';
-  ctx.textAlign = 'center';
-  ctx.font = `22px ${FONT_SERIF}`;
-  ctx.fillText('A  M O M E N T ,  F O L D E D', W / 2, 1380);
-  ctx.fillStyle = 'rgba(110,100,86,0.72)';
-  ctx.font = `16px ${FONT_SERIF}`;
-  ctx.fillText('PAPER STUDY  ·  2026', W / 2, 1416);
+    // 底部文字（压在窄条里，不抢纸面）
+    ctx.fillStyle = '#5f574b';
+    ctx.textAlign = 'center';
+    ctx.font = `22px ${FONT_SERIF}`;
+    ctx.fillText('A  M O M E N T ,  F O L D E D', W / 2, 1380);
+    ctx.fillStyle = 'rgba(110,100,86,0.72)';
+    ctx.font = `16px ${FONT_SERIF}`;
+    ctx.fillText('PAPER STUDY  ·  2026', W / 2, 1416);
+  }
 
   // 印刷颗粒（叠加低透明度噪声）
   const tile = noiseTile(256, 91);
