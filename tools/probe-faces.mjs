@@ -1,15 +1,16 @@
-// 直接调 buildSheet，按面打印质心/法线/面积，检查双翼是否对称、龙骨是否竖直
+// 逐面体检：在「合身」末段列出所有「正面朝下（渲染成白背）」的面，
+// 并标出它们的层号与位置，区分「翻过去的那半」和「不该白的静止半」
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const STYLE = process.env.STYLE || 'dart';
-const PORT = 9970 + (process.pid % 20);
+const PS = (process.env.PS || '0.71,0.75,0.79').split(',').map(Number);
+const PORT = 9940 + (process.pid % 19);
 const profile = mkdtempSync(join(tmpdir(), 'paper-faces-'));
 const child = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', '--use-angle=metal', '--no-first-run', '--hide-scrollbars', '--no-sandbox',
-  `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=600,600', 'about:blank',
+  `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--window-size=800,600', 'about:blank',
 ], { stdio: 'ignore' });
 
 let ws; let id = 0; const pending = new Map();
@@ -22,6 +23,7 @@ const ev = async (expr) => {
   return r.result?.value;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function main() {
   for (;;) {
     try {
@@ -40,80 +42,45 @@ async function main() {
     }
   };
   await send('Page.enable'); await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 600, height: 600, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `http://127.0.0.1:8461/?p=1&ui=0&style=${STYLE}` });
+  await send('Page.navigate', { url: 'http://127.0.0.1:8461/?p=0' });
   for (let i = 0; i < 300 && !(await ev('window.__ready===true').catch(() => false)); i++) await sleep(200);
 
-  const out = await ev(`(async () => {
-    const m = await import('/src/paper/engine.js');
-    const faces = m.buildSheet(1, '${STYLE}');
-    const rows = faces.filter(f => f.verts.length >= 3).map(f => {
-      let cx=0, cy=0, cz=0, area=0;
-      const n = f.verts.length;
-      for (let i = 0; i < n; i++) {
-        const a = f.verts[i].p, b = f.verts[(i+1)%n].p;
-        cx += a.x; cy += a.y; cz += a.z;
-        area += (a.x*b.y - b.x*a.y) * 0.5;
+  for (const p of PS) {
+    const out = await ev(`(async () => {
+      const m = await import('./src/paper/engine.js');
+      const faces = m.buildSheet(${p});
+      const rows = [];
+      let total = 0, whiteUp = 0, whiteTop = 0;
+      for (const f of faces) {
+        if (f.verts.length < 3) continue;
+        const n = { x: 0, y: 0, z: 0 };
+        let cx = 0, cy = 0, lv = 0;
+        for (let i = 0; i < f.verts.length; i++) {
+          const a = f.verts[i].p, b = f.verts[(i + 1) % f.verts.length].p;
+          n.x += (a.y - b.y) * (a.z + b.z);
+          n.y += (a.z - b.z) * (a.x + b.x);
+          n.z += (a.x - b.x) * (a.y + b.y);
+          cx += a.x; cy += a.y; lv += f.verts[i].level;
+        }
+        const len = Math.hypot(n.x, n.y, n.z);
+        const nz = len > 1e-10 ? n.z / len : 0;
+        total++;
+        if (nz < -0.3) {
+          whiteUp++;
+          const level = lv / f.verts.length;
+          // 层号 >= -0.3 且不在折痕正上方 => 静止层被翻成了白背（可疑）
+          if (level > -0.3) whiteTop++;
+          rows.push({ tag: f.tag || '-', nz: +nz.toFixed(2), lv: +level.toFixed(2),
+            x: +(cx / f.verts.length).toFixed(3), y: +(cy / f.verts.length).toFixed(3), n: f.verts.length });
+        }
       }
-      // 3D 面积近似：投影到纸法线方向（这里用三角扇向量和长度）
-      const nrm = { x: 0, y: 0, z: 0 };
-      for (let i = 0; i < n; i++) {
-        const a = f.verts[i].p, b = f.verts[(i+1)%n].p;
-        nrm.x += (a.y-b.y)*(a.z+b.z);
-        nrm.y += (a.z-b.z)*(a.x+b.x);
-        nrm.z += (a.x-b.x)*(a.y+b.y);
-      }
-      const len = Math.hypot(nrm.x, nrm.y, nrm.z) || 1;
-      return {
-        tag: f.tag || '',
-        n: n,
-        area3: +(len/2).toFixed(6),
-        c: [+(cx/n).toFixed(4), +(cy/n).toFixed(4), +(cz/n).toFixed(4)],
-        nrm: [+(nrm.x/len).toFixed(3), +(nrm.y/len).toFixed(3), +(nrm.z/len).toFixed(3)],
-        lv: +Math.max(...f.verts.map(v => v.level)).toFixed(2),
-      };
-    }).sort((a,b) => b.area3 - a.area3);
-
-    // 细长条诊断：把顶点放到世界系，找又小又长、挂得低的面（龙骨下的亮针）
-    const pg = __page.paper.group;
-    pg.updateWorldMatrix(true, true);
-    const e = pg.matrixWorld.elements;
-    const wv = (p) => ({
-      x: e[0]*p.x + e[4]*p.y + e[8]*p.z + e[12],
-      y: e[1]*p.x + e[5]*p.y + e[9]*p.z + e[13],
-      z: e[2]*p.x + e[6]*p.y + e[10]*p.z + e[14],
-    });
-    const slivers = faces.filter(f => f.verts.length >= 3).map(f => {
-      const ws = f.verts.map(v => wv(v.p));
-      const ys = ws.map(v => v.y);
-      let area = 0;
-      for (let i = 0; i < ws.length; i++) {
-        const a = ws[i], b = ws[(i+1)%ws.length];
-        area += Math.hypot((a.y-b.y)*(a.z+b.z), (a.z-b.z)*(a.x+b.x), (a.x-b.x)*(a.y+b.y)) / 2;
-      }
-      const cx = ws.reduce((s,v)=>s+v.x,0)/ws.length;
-      const cz = ws.reduce((s,v)=>s+v.z,0)/ws.length;
-      const diag = Math.max(...ws.map(a => Math.max(...ws.map(b => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)))));
-      return {
-        tag: f.tag || '',
-        n: f.verts.length,
-        area: +area.toFixed(6),
-        aspect: +(diag*diag/Math.max(area,1e-9)).toFixed(1),
-        y: [+Math.min(...ys).toFixed(4), +Math.max(...ys).toFixed(4)],
-        c: [+cx.toFixed(4), +cz.toFixed(4)],
-        lv: +Math.max(...f.verts.map(v => v.level)).toFixed(2),
-      };
-    }).filter(r => r.y[0] < 0.004).sort((a,b) => b.aspect - a.aspect);
-
-    return JSON.stringify({
-      count: rows.length,
-      total: rows.reduce((s,r)=>s+r.area3,0).toFixed(4),
-      rows: rows.slice(0, 10),
-      slivers: slivers.slice(0, 10),
-    }, null, 1);
-  })()`);
-  console.log(out);
+      rows.sort((a, b) => b.lv - a.lv);
+      return JSON.stringify({ p: ${p}, total, whiteUp, whiteTop, top: rows.slice(0, 12) }, null, 0);
+    })()`);
+    console.log('=== p', p, out);
+  }
 }
+
 function cleanup() {
   try { ws?.close(); } catch { /* noop */ }
   try { child.kill('SIGTERM'); } catch { /* noop */ }

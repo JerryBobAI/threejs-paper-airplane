@@ -80,6 +80,8 @@ async function init() {
 
   // ---- 纸张 ----
   const defaultImg = await loadImage('./assets/default-photo.jpg');
+  // 「完整显示/铺满」重裁切要用当前这张图（上传过就是上传的那张）
+  let currentImg = defaultImg;
   let fitMode = 'cover';
   const printCanvas = makePrintCanvas(defaultImg, fitMode, 17);
   let printTex = makePrintTexture(printCanvas);
@@ -188,12 +190,16 @@ async function init() {
     onSeekStart: () => {
       auto = false;
       seekSound = { p: progress, t: performance.now() };
+      // 按住滑杆不动就不会有 input 事件，自动折停在中途时状态要跟着落到
+      // photo/ready，否则一直停在 folding，折成/上传/折法全灰，页面像卡死
+      if (state === 'folding') setState(progress >= 0.9995 ? 'ready' : 'photo');
     },
     onUpload: (file) => handleUpload(file),
     onFit: (mode) => {
       audio.tick();
       fitMode = mode;
-      rebuildPrint(defaultImg);
+      // 用当前这张（可能是用户上传的）重新裁切，别退回默认素材
+      rebuildPrint(currentImg);
     },
     onRetrieve: () => {
       audio.tick();
@@ -245,6 +251,12 @@ async function init() {
 
   function seek(p) {
     if (state === 'flying') return;
+    // 飞走/回收中拖滑杆：纸不在桌上，必须先把飞行组收回原位，
+    // 否则状态切回 photo 但纸停在窗外，画面上一张纸都没有
+    if (flight.mode !== 'idle') {
+      flight.reset();
+      audio.windOn(false);
+    }
     auto = false;
     progress = clamp01(p);
     applyProgress(true);
@@ -315,14 +327,19 @@ async function init() {
     }
     try {
       const url = URL.createObjectURL(file);
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = reject;
-        el.src = url;
-      });
-      URL.revokeObjectURL(url);
+      let img;
+      try {
+        img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = url;
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
       // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
+      currentImg = img;
       rebuildPrint(img);
       audio.paperFlip();
       // 换照片回到初始状态：整张纸摊平，由用户重新点「折成飞机」再开始，
@@ -377,7 +394,8 @@ async function init() {
   resize();
 
   // 初始进度
-  const p0 = params.has('p') ? clamp01(Number(params.get('p'))) : 0;
+  const rawP = Number(params.get('p'));
+  const p0 = params.has('p') && Number.isFinite(rawP) ? clamp01(rawP) : 0;
   progress = p0;
   applyProgress(true);
   if (p0 >= 0.9995) setState('ready');

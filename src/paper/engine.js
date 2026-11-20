@@ -163,8 +163,11 @@ function clipHalf(verts, dists, keepPositive) {
 }
 
 // 把折痕附近的移动面切成几条带，让旋转按 smoothstep 过渡，形成圆角折痕。
+// 最后一条切线必须落在 radius 上（该处 w=1、转角已满、抬高归零）：
+// 少了它，跨到平坦区的三角面会带上折痕弧的倾斜，180° 折完时整片
+// 「贴着下面那层」的纸被抬到上面，压住该露出来的印花面。
 function bandSplit(verts, a, b, side, radius) {
-  const thresholds = [radius * 0.35, radius * 0.75];
+  const thresholds = [radius * 0.35, radius * 0.75, radius * 0.9995];
   let bands = [verts];
   for (const t of thresholds) {
     const next = [];
@@ -180,7 +183,7 @@ function bandSplit(verts, a, b, side, radius) {
   return bands;
 }
 
-function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag, out) {
+function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror) {
   const bands = bandSplit(verts, a, b, side, radius);
   for (const band of bands) {
     for (const vt of band) {
@@ -189,7 +192,15 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag,
       if (Math.abs(angle) > 1e-7 && w > 1e-7) {
         vt.p.sub(a).applyAxisAngle(axis, angle * w).add(a);
       }
-      vt.level += levelShift * w;
+      if (levelMirror != null) {
+        // 整叠翻面：层序跟着反转（原来的最上层翻完在最底下）。
+        // 不反转的话，被翻那半自带的折角层会停在静止半的印花面之上，
+        // 合身快折完时照片面上会冒出小白块。
+        const target = levelMirror - vt.level;
+        vt.level += (target - vt.level) * w;
+      } else {
+        vt.level += levelShift * w;
+      }
     }
     out.push({ verts: band, tag });
   }
@@ -203,7 +214,7 @@ function foldMovingPoly(verts, a, b, side, axis, angle, radius, levelShift, tag,
  * opts.select: 只折满足条件的面（用于只折上层的机翼）
  */
 export function foldSheet(faces, def, angle, opts = {}) {
-  const { radius = PAPER.CREASE_R, levelShift = 0, select = null, tag = undefined } = opts;
+  const { radius = PAPER.CREASE_R, levelShift = 0, select = null, tag = undefined, levelMirror = null } = opts;
   const { a, b, side } = def;
   if (Math.abs(angle) < 1e-7) return faces;
 
@@ -243,13 +254,13 @@ export function foldSheet(faces, def, angle, opts = {}) {
       continue;
     }
     if (!anyFixed) {
-      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, tag, out);
+      foldMovingPoly(f.verts, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror);
       continue;
     }
     const fixed = clipHalf(f.verts, dists, false);
     const moving = clipHalf(f.verts, dists, true);
     if (fixed) out.push({ verts: fixed, tag: f.tag });
-    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, tag, out);
+    if (moving) foldMovingPoly(moving, a, b, side, axis, angle, radius, levelShift, tag, out, levelMirror);
   }
   return out;
 }
@@ -310,11 +321,13 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
-  // levelShift = -1：被翻的那半垫到下面，后面展翼时翻盖动作交给留在上面的那半，
-  // 成品的朝外面才是印了照片的那一面（相纸只印单面）。
+  // levelMirror = -1：被翻的那半垫到下面，同时整叠层序反转（翻面会翻转层序）。
+  // 后面展翼时翻盖动作交给留在上面的那半，成品的朝外面才是印了照片的那一面
+  // （相纸只印单面）。只用 levelShift 不反转的话，被翻那半自带的折角层会停在
+  // 静止半的印花面上面，合身末段照片面上会出现白块。
   const tHalf = stageProgress(R, 'half', p);
   if (tHalf > 0) {
-    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelShift: -1, tag: 'top' });
+    faces = foldSheet(faces, d.half, Math.PI * tHalf, { levelMirror: -1, tag: 'top' });
   }
 
   // 5. 展翼：翼根线与上反角随折法不同。
