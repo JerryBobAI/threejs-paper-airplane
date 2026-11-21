@@ -99,7 +99,7 @@ async function init() {
   let printTex = makePrintTexture(printCanvas);
   const fiber = makePaperFiber();
 
-  // 折法：三种经典机型，折痕图按各自的翼根线生成
+  // 折法：五种机型，折痕图按各自的翼根线生成
   let recipeId = RECIPES[params.get('style')] ? params.get('style') : DEFAULT_RECIPE;
   rig.setReadyProfile(RECIPES[recipeId].ready);
   const creaseMaps = new Map();
