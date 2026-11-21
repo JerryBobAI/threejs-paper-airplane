@@ -387,6 +387,7 @@ export function makeCreaseMap(paper, wingX = 0.013) {
 const WOOD_STYLES = {
   desk: {
     seed: 4409,
+    planks: 6,
     base: [190, 151, 110],
     broad: [24, 18, 13],
     grain: [26, 20, 14],
@@ -397,31 +398,34 @@ const WOOD_STYLES = {
     roughGrain: 0.2,
     roughBroad: 0.08,
   },
-  // 海边的浮木：比书桌那张暗一档、灰一档，但木纹的明暗幅度要更大，
-  // 否则浅色木头在强光下就是一整片平的灰白
+  // 海边的浮木：晒过太阳的灰木，比书桌那张更浅更冷、板更宽（4 块），
+  // 木纹的明暗幅度要大：浅色木头在强光下没有高频纹理就是一整片平灰
   coast: {
     seed: 5501,
-    base: [140, 121, 98],
-    broad: [38, 32, 25],
-    grain: [42, 36, 29],
-    knot: [86, 68, 50],
-    seam: [0.6, 0.58, 0.55],
-    hue: 7,
-    rough: 0.62,
-    roughGrain: 0.18,
-    roughBroad: 0.07,
+    planks: 4,
+    base: [166, 154, 138],
+    broad: [40, 36, 31],
+    grain: [52, 46, 40],
+    knot: [104, 92, 78],
+    seam: [0.52, 0.53, 0.52],
+    hue: 5,
+    rough: 0.7,
+    roughGrain: 0.24,
+    roughBroad: 0.09,
   },
+  // 黄昏的胡桃木：比书桌深两档、红一档，板窄（5 块），木纹更细更密
   dusk: {
     seed: 6607,
-    base: [112, 90, 74],
-    broad: [26, 19, 13],
-    grain: [30, 23, 16],
-    knot: [52, 33, 21],
-    seam: [0.68, 0.64, 0.6],
-    hue: 14,
-    rough: 0.44,
-    roughGrain: 0.24,
-    roughBroad: 0.1,
+    planks: 5,
+    base: [94, 68, 52],
+    broad: [22, 15, 10],
+    grain: [32, 23, 16],
+    knot: [46, 28, 18],
+    seam: [0.6, 0.56, 0.52],
+    hue: 10,
+    rough: 0.42,
+    roughGrain: 0.26,
+    roughBroad: 0.11,
   },
 };
 
@@ -437,13 +441,14 @@ export function makeWoodTextures(variant = 'desk') {
   const { c: rc, ctx: rctx } = canvas2d(W, H);
   const cimg = cctx.createImageData(W, H);
   const rimg = rctx.createImageData(W, H);
-  const plankH = H / 6;
+  const planks = S.planks || 6;
+  const plankH = H / planks;
   const rng = makeRng(S.seed);
-  const plankHue = Array.from({ length: 6 }, () => rng.range(-S.hue, S.hue));
+  const plankHue = Array.from({ length: planks }, () => rng.range(-S.hue, S.hue));
   const knot = { x: W * 0.31, y: H * 0.62, r: 26 };
 
   for (let y = 0; y < H; y++) {
-    const pi = Math.min(5, Math.floor(y / plankH));
+    const pi = Math.min(planks - 1, Math.floor(y / plankH));
     const local = (y - pi * plankH) / plankH;
     const seam = Math.min(local, 1 - local) < 0.012 ? 1 : 0;
     for (let x = 0; x < W; x++) {

@@ -288,10 +288,6 @@ export class Pipeline {
     this.dofMat.uniforms.uFocus.value = d;
   }
 
-  setMaxCoC(px) {
-    this.dofMat.uniforms.uMaxPx.value = px;
-  }
-
   pass(material, target) {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);

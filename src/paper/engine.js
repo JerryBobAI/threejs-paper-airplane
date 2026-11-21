@@ -36,8 +36,11 @@ export const RECIPES = {
     flight: 1.0,
     // 成品机位微调（相机只叠在用户轨道上，不动 target*）：
     // 三种机型的机身高低、翼展宽窄差很多，同一个机位拍一遍总有一种读不出来。
-    // dist = 推近比例，pitch = 俯角偏移，yaw = 绕机身偏转角，lookX 让画面重心
-    ready: { dist: 0.46, pitch: -0.06, yaw: 0.5, lookX: -0.035 },
+    // dist = 推近比例（0 = 基础机位 0.61m，越大越近），pitch = 俯角偏移，
+    // yaw = 绕机身偏转角，lookX/lookY = 视点横向/纵向让位。
+    // 成品镜头要同时装下飞机和窗：相机退到 0.5m 上下、视点略抬，
+    // 画面上沿就是窗和墙，飞机落在中下部
+    ready: { dist: 0.17, pitch: -0.03, yaw: 0.3, lookX: -0.035, lookY: 0.015 },
   },
   glider: {
     id: 'glider',
@@ -53,7 +56,7 @@ export const RECIPES = {
     dihedral: 0.34,
     flight: 1.18,
     // 翼展最宽：退远一点，双翼的平展开才不贴画面边缘；视点再往左让，整机才会落到画面中部
-    ready: { dist: 0.34, pitch: -0.05, yaw: 0.46, lookX: -0.06 },
+    ready: { dist: 0.10, pitch: -0.02, yaw: 0.3, lookX: -0.06, lookY: 0.015 },
   },
   wide: {
     id: 'wide',
@@ -71,7 +74,7 @@ export const RECIPES = {
     flight: 0.95,
     // 机身比飞镖宽、翼展短：龙骨侧面是一整块 2.4cm 高的板，俯角一高就读成摊开的书，
     // 视角压低一点、退远看整个机身
-    ready: { dist: 0.40, pitch: -0.10, yaw: 0.46, lookX: -0.07 },
+    ready: { dist: 0.14, pitch: -0.04, yaw: 0.3, lookX: -0.07, lookY: 0.015 },
   },
 };
 

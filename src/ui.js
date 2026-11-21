@@ -321,10 +321,6 @@ export function createUI({
     setFit,
     ready,
     paintSound,
-    setLoading(busy) {
-      foldBtn.disabled = busy;
-      uploadBtn.classList.toggle('disabled', busy);
-    },
     getState: () => state,
   };
 }
