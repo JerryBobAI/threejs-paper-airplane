@@ -164,6 +164,11 @@ export class PaperMesh {
     this._opacity = o;
     const transparent = o < 0.999;
     for (const m of [this.frontMat, this.whiteMat, this.edgeMat]) {
+      // 只改 transparent 属性不够：three 只在 material.version 变化时重设
+      // 渲染状态，混合模式会一直停在 NoBlending —— opacity 归零了，纸飞机
+      // 仍按不透明全亮画在窗外（实测「飞走了还在那儿、没淡出」）。
+      // 跨过 0.999 阈值时各标一次 needsUpdate 即可，program 走缓存复用。
+      if (m.transparent !== transparent) m.needsUpdate = true;
       m.transparent = transparent;
       m.opacity = o;
       m.depthWrite = !transparent || o > 0.95;
