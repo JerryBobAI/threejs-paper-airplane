@@ -299,6 +299,7 @@ async function init() {
     if (state === 'flying' || state === 'folding') return;
     if (state === 'ready' || state === 'away') {
       flight.reset();
+      audio.duck(false);
       progress = 0;
       lastBuilt = -1;
       applyProgress(true);
@@ -323,6 +324,7 @@ async function init() {
     if (flight.mode !== 'idle') {
       flight.reset();
       audio.windOn(false);
+      audio.duck(false);
     }
     auto = false;
     progress = clamp01(p);
@@ -336,12 +338,14 @@ async function init() {
     flight.start(RECIPES[recipeId].flight);
     audio.whoosh();
     audio.windOn(true);
+    audio.duck(true);
     setState('flying');
   }
 
   function retrieve() {
     if (state !== 'away') return;
-    flight.retrieve();
+    // 落稳之后再解除音乐的让位
+    flight.retrieve(() => audio.duck(false));
     audio.windOn(false);
     audio.retrieve();
     setState('ready');
@@ -349,9 +353,14 @@ async function init() {
 
   function refly() {
     if (state !== 'away') return;
-    flight.reset();
+    // 不瞬移回桌面：走和「取回」同一条回程，落稳之后再出手，两段动效各看得到一次
+    flight.retrieve(() => {
+      audio.duck(false);
+      launch();
+    });
+    audio.windOn(false);
+    audio.retrieve();
     setState('ready');
-    launch();
   }
 
   function setRecipe(id) {
@@ -374,6 +383,7 @@ async function init() {
 
   flight.onEnd(() => {
     audio.windOn(false);
+    audio.duck(false);
     setState('away');
   });
 
@@ -510,8 +520,10 @@ async function init() {
     }
 
     rig.update(dt, {
-      planePos: flight.mode === 'flying' ? flight.group.position : null,
+      // 回程也把机身位置交给相机，只为跟焦——构图的跟随仍然只认 flying
+      planePos: flight.mode === 'flying' || flight.mode === 'returning' ? flight.group.position : null,
       flightActive: flight.mode === 'flying',
+      returnU: flight.returnU,
       flightU: flight.mode === 'flying' ? flight.t : 0,
       mode: state,
     });

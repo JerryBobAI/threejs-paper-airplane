@@ -37,6 +37,7 @@ export class CameraRig {
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
     this._tmp = new THREE.Vector3();
+    this._blend = new THREE.Vector3();
     this._awayPos = new THREE.Vector3(0.42, 0.44, 0.77);
     this._awayLook = new THREE.Vector3(-0.10, 0.22, -0.55);
     this._followPos = new THREE.Vector3();
@@ -72,7 +73,7 @@ export class CameraRig {
   }
 
   update(dt, state) {
-    const { planePos, flightActive, flightU = 0, mode } = state;
+    const { planePos, flightActive, flightU = 0, mode, returnU = null } = state;
     const k = 1 - Math.exp(-9 * dt);
 
     this.yaw += (this.targetYaw - this.yaw) * k;
@@ -128,6 +129,17 @@ export class CameraRig {
       this._flying = false;
     }
 
+    // 回程：状态已经切回 ready，机位却还没就位——直接拉回成品构图会把
+    // 还在窗外 3m 的飞机甩出画幅。前三分之一咬住机身看它穿窗，
+    // 后三分之二再把镜头交还给成品机位
+    if (returnU !== null && returnU !== undefined && planePos) {
+      const k = smooth01(0.35, 0.95, returnU);
+      this._blend.copy(this._awayPos).lerp(this._desiredPos, k);
+      this._desiredPos.copy(this._blend);
+      this._blend.copy(planePos).lerp(this._desiredLook, k);
+      this._desiredLook.copy(this._blend);
+    }
+
     const posLambda = flightActive ? 5.2 : 8.5;
     const kp = 1 - Math.exp(-posLambda * dt);
     this.pos.lerp(this._desiredPos, kp);
@@ -136,8 +148,12 @@ export class CameraRig {
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
 
-    const focusTarget = Math.max(0.22, this.pos.distanceTo(this.look));
-    this.focus = damp(this.focus, focusTarget, 6, dt);
+    // 飞行/回程时跟焦到飞机上：机位不动、目标跑到 2–3m 外，
+    // 按视点距离对焦会让机身在景深里糊成一团，飞出去的过程就看不清了
+    const focusTarget = planePos
+      ? Math.max(0.22, this.pos.distanceTo(planePos))
+      : Math.max(0.22, this.pos.distanceTo(this.look));
+    this.focus = damp(this.focus, focusTarget, 7, dt);
   }
 
   resize(aspect) {
