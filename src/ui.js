@@ -143,6 +143,11 @@ export function createUI({
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
   };
 
+  const hideToast = () => {
+    clearTimeout(toastTimer);
+    toastEl.classList.remove('show');
+  };
+
   const setFit = (mode) => {
     fit = mode;
     fitBtn.setAttribute('aria-pressed', mode === 'cover' ? 'true' : 'false');
@@ -318,6 +323,7 @@ export function createUI({
     setRecipe,
     setTheme,
     toast,
+    hideToast,
     setFit,
     ready,
     paintSound,
