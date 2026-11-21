@@ -30,14 +30,15 @@ export const THEMES = {
     id: 'coast',
     label: '海边',
     hint: '海风 · 正午',
-    swatch: ['#d8edf4', '#8dc0cd', '#2f6c7c'],
+    swatch: ['#e4eee9', '#a8b8ad', '#3d6f6c'],
     background: 0xc9dde1,
-    wall: 0xdde6e2,
-    deskTint: 0xffffff,
+    // 海边整套偏冷：墙压成冷灰绿、桌面刷一层冷光，晒白的浮木才不会又读成暖橡木
+    wall: 0xd5e2dd,
+    deskTint: 0xe6eeee,
     wood: 'coast',
     props: 'coast',
-    floor: 0x7e7160,
-    frame: 0xf3f0e6,
+    floor: 0x8a8072,
+    frame: 0xe9efe9,
     // 正午海边的光很硬：直射强、天空补光低。之前补光给太多，
     // 阴影被填平，整张画面挤在 0.47-0.85 一段灰白里，读起来像起了雾
     sun: { color: 0xfff4e2, intensity: 2.45, pos: [-0.35, 1.5, -1.7] },
@@ -55,8 +56,9 @@ export const THEMES = {
     hint: '落日 · 长影',
     swatch: ['#f6d3a0', '#d8895f', '#5d4157'],
     background: 0x5c3f3a,
-    wall: 0xe6d4c0,
-    deskTint: 0xffffff,
+    // 黄昏的墙压暖压深一档，桌面刷一层夕阳色，深胡桃木的暖调才立得住
+    wall: 0xdfc9b2,
+    deskTint: 0xffe6d0,
     wood: 'dusk',
     props: 'dusk',
     floor: 0x3b2a22,

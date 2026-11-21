@@ -44,7 +44,7 @@ export class CameraRig {
     this._flightCamStart = new THREE.Vector3();
     this._flying = false;
     // 成品机位参数按折法切换（见 engine.js 的 RECIPES[id].ready）
-    this.ready = { dist: 0.46, pitch: -0.06, yaw: 0.5, lookX: -0.035 };
+    this.ready = { dist: 0.46, pitch: -0.06, yaw: 0.5, lookX: -0.035, lookY: -0.045 };
 
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.look);
@@ -88,8 +88,10 @@ export class CameraRig {
     // 偏航约 +0.5 是绕机身轴线偏左，正后方会只剩两片翼面。
     const pitch = this.pitch + this.ready.pitch * mix;
     const yaw = this.yaw + this.ready.yaw * mix;
-    // 竖屏的成品机位要按 aspectFix 后退（见 resize）
-    const dist = this.dist * (1 - this.ready.dist * mix) * (1 + ((this.aspectFix || 1) - 1) * mix);
+    // 竖屏的成品机位要按 aspectFix 后退（见 resize）。成品机位已经退到 0.5m 上下，
+    // 飞机在竖屏的窄水平视角里也只占三成宽，再按 1.6 倍整份后退就小成一个点，
+    // 所以只取 aspectFix 的一小部分当保险。
+    const dist = this.dist * (1 - this.ready.dist * mix) * (1 + ((this.aspectFix || 1) - 1) * mix * 0.15);
     const cosP = Math.cos(pitch);
     const orbitPos = this._tmp.set(
       Math.sin(yaw) * cosP,
@@ -98,9 +100,9 @@ export class CameraRig {
     ).multiplyScalar(dist).add(this.baseTarget);
 
     this._desiredPos.copy(orbitPos);
-    // 略微下压视点，把飞机抬到画面上部，避开底部控制面板
+    // 视点的纵向偏移：负值下压（飞机上抬、避开底部面板），正值抬头（把窗景带进画面上沿）
     this._desiredLook.copy(this.baseTarget);
-    this._desiredLook.y -= 0.045 * mix;
+    this._desiredLook.y += this.ready.lookY * mix;
     // 成品的视觉重心偏在左翼一侧，视点往左让一点（负值），整架飞机才不会贴画面左缘
     this._desiredLook.x += this.ready.lookX * mix;
 
