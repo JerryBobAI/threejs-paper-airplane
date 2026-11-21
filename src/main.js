@@ -18,6 +18,7 @@ import { Interaction } from './interact.js';
 import { Flight } from './flight.js';
 import { createUI } from './ui.js';
 import { PaperAudio } from './audio.js';
+import { looksLikeHeif, isHeifByMagic, decodeHeif, loadImageBlob } from './heic.js';
 
 const params = new URLSearchParams(location.search);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -403,17 +404,16 @@ async function init() {
       return;
     }
     try {
-      const url = URL.createObjectURL(file);
       let img;
       try {
-        img = await new Promise((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = reject;
-          el.src = url;
-        });
-      } finally {
-        URL.revokeObjectURL(url);
+        // Safari 能原生解 HEIC；Chrome/Edge/Firefox 走下面的 wasm 兜底
+        img = await loadImageBlob(file);
+      } catch (nativeErr) {
+        if (!looksLikeHeif(file) && !(await isHeifByMagic(file))) throw nativeErr;
+        ui.toast('正在读取 HEIC 照片…', 8000);
+        const jpeg = await decodeHeif(file);
+        img = await loadImageBlob(jpeg);
+        ui.hideToast();
       }
       // 换完不弹提示：纸面自己会变，每选一张都弹同一句会被读成「没换」
       currentImg = img;
