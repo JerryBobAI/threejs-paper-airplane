@@ -74,7 +74,11 @@ export class PaperAudio {
 
     this.musicBus = ctx.createGain();
     this.sfxBus = ctx.createGain();
-    this.musicBus.connect(this.master);
+    // 音乐单独过一道「让位」增益：飞机出手/回程的 1–2 秒里把 BGM 压下去，
+    // 音效不用做到震耳也能听见；用户设的音量值本身不动
+    this.musicDuck = ctx.createGain();
+    this.musicDuck.gain.value = 1;
+    this.musicBus.connect(this.musicDuck).connect(this.master);
     this.sfxBus.connect(this.master);
 
     this._noise = this._makeNoise(2.2);
@@ -186,6 +190,12 @@ export class PaperAudio {
     }
     this._emit();
     this._maybeHint();
+  }
+
+  /** 让位：true = BGM 压到 0.55，飞行/回程结束时恢复 */
+  duck(on) {
+    if (!this.ctx || !this.musicDuck) return;
+    this.musicDuck.gain.setTargetAtTime(on ? 0.55 : 1, this.ctx.currentTime, 0.22);
   }
 
   setVolume(kind, v) {
@@ -345,7 +355,7 @@ export class PaperAudio {
 
   // ---- 放飞 / 取回 / 翻页 ----
 
-  /** 出手的一下：带通扫频 + 声像从中间滑向左前方 */
+  /** 出手的一下：带通扫频 + 低频推力 + 声像从中间滑向左前方 */
   whoosh() {
     if (!this._ready()) return;
     const ctx = this.ctx;
@@ -358,21 +368,36 @@ export class PaperAudio {
     bp.Q.value = 0.9;
     bp.frequency.setValueAtTime(380, t);
     bp.frequency.exponentialRampToValueAtTime(1900, t + 0.22);
-    bp.frequency.exponentialRampToValueAtTime(520, t + 0.75);
+    bp.frequency.exponentialRampToValueAtTime(520, t + 0.9);
     const g = ctx.createGain();
+    // 原来 0.24 的噪声扫频压在同一条总线上，跟 BGM 比几乎被盖住；
+    // 提到 0.42 并在下面垫一层低频推力，出手才有「推出去」的体感
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.24, t + 0.07);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    g.gain.exponentialRampToValueAtTime(0.78, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
     let node = src.connect(bp).connect(g);
     if (ctx.createStereoPanner) {
       const pan = ctx.createStereoPanner();
       pan.pan.setValueAtTime(-0.05, t);
-      pan.pan.linearRampToValueAtTime(-0.55, t + 0.75);
+      pan.pan.linearRampToValueAtTime(-0.7, t + 0.9);
       node = node.connect(pan);
     }
     node.connect(this.sfxBus);
     src.start(t);
-    src.stop(t + 0.85);
+    src.stop(t + 1.0);
+
+    // 低频推力：纸机不会真的隆隆响，但它给扫频一个落地的「厚度」
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, t);
+    osc.frequency.exponentialRampToValueAtTime(58, t + 0.32);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.26, t + 0.03);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+    osc.connect(og).connect(this.sfxBus);
+    osc.start(t);
+    osc.stop(t + 0.4);
   }
 
   /** 飞行时的气流：暗噪声慢慢起、慢慢落 */
@@ -386,14 +411,15 @@ export class PaperAudio {
       src.loop = true;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 480;
+      lp.frequency.value = 640;
       lp.Q.value = 0.6;
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = 90;
       const g = ctx.createGain();
+      // 飞行时的底噪原来只有 0.075，等于没响；抬到 0.15 让「在飞」一直有呼吸感
       g.gain.setValueAtTime(0.0001, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.075, ctx.currentTime + 1.2);
+      g.gain.exponentialRampToValueAtTime(0.21, ctx.currentTime + 1.2);
       src.connect(lp).connect(hp).connect(g).connect(this.sfxBus);
       src.start();
       this._wind = { src, g };
@@ -411,7 +437,7 @@ export class PaperAudio {
     }
   }
 
-  /** 取回：反向扫频 + 落地前的一小段抖动 */
+  /** 取回：反向扫频穿窗 + 落桌那一记轻扣。时间轴对齐 flight 的 1.15s 回程 + 0.32s 回弹 */
   retrieve() {
     if (!this._ready()) return;
     const ctx = this.ctx;
@@ -421,23 +447,40 @@ export class PaperAudio {
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
     bp.Q.value = 0.85;
-    bp.frequency.setValueAtTime(320, t);
-    bp.frequency.exponentialRampToValueAtTime(1500, t + 0.4);
+    bp.frequency.setValueAtTime(300, t);
+    bp.frequency.exponentialRampToValueAtTime(1700, t + 0.85);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.1, t + 0.32);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.62, t + 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
     let node = src.connect(bp).connect(g);
     if (ctx.createStereoPanner) {
       const pan = ctx.createStereoPanner();
-      pan.pan.setValueAtTime(-0.5, t);
-      pan.pan.linearRampToValueAtTime(-0.05, t + 0.5);
+      pan.pan.setValueAtTime(-0.6, t);
+      pan.pan.linearRampToValueAtTime(0.05, t + 0.95);
       node = node.connect(pan);
     }
     node.connect(this.sfxBus);
     src.start(t);
-    src.stop(t + 0.55);
-    setTimeout(() => this.flutter(0.6), 380);
+    src.stop(t + 1.05);
+
+    // 接近桌面时的纸页抖动，直接排进音频时钟，不靠 setTimeout 追
+    for (let i = 0; i < 4; i++) {
+      this._grain(t + 0.96 + i * 0.05, 0.05, 2400 + rng.next() * 900, 0.9, 0.07, 1);
+    }
+    // 落桌：一起短促的纸面扣击 + 一点低频，和回弹的那 0.32s 对得上
+    this._grain(t + 1.15, 0.07, 850, 1.2, 0.3, 1.1);
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, t + 1.15);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 1.3);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t + 1.15);
+    og.gain.exponentialRampToValueAtTime(0.12, t + 1.17);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 1.34);
+    osc.connect(og).connect(this.sfxBus);
+    osc.start(t + 1.15);
+    osc.stop(t + 1.36);
   }
 
   /** 翻页 / 换照片：短促的一下纸面擦过 */
