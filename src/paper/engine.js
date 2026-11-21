@@ -17,8 +17,9 @@ export const PAPER = {
   AUTO_SECONDS: 8.8,
 };
 
-// 三种经典折法。折的刀数、窗口、翼根线位置、上反角都不同：
-// 飞镖 = 五折尖头 + 大上反角；滑翔机 = 少一折、宽平翼；宽体 = 龙骨更宽的飞镖。
+// 五种折法。折的刀数、窗口、翼根线位置、上反角都不同：
+// 飞镖 = 五折尖头 + 大上反角；滑翔机 = 少一折、宽平翼；宽体 = 龙骨更宽的飞镖；
+// 燕子 = 飞镖加一道翼尖下折；平头飞镖 = 飞镖加一刀切掉鼻尖。
 export const RECIPES = {
   dart: {
     id: 'dart',
@@ -76,6 +77,54 @@ export const RECIPES = {
     // 视角压低一点、退远看整个机身
     ready: { dist: 0.14, pitch: -0.04, yaw: 0.3, lookX: -0.07, lookY: 0.015 },
   },
+  swift: {
+    id: 'swift',
+    label: '燕子',
+    desc: '翼尖下折，像鸟一样滑',
+    stages: [
+      { key: 'corner', label: '对角', start: 0.00, end: 0.20 },
+      { key: 'nose', label: '锁鼻', start: 0.20, end: 0.36 },
+      { key: 'corner2', label: '再收角', start: 0.36, end: 0.54 },
+      { key: 'half', label: '合身', start: 0.54, end: 0.70 },
+      { key: 'wing', label: '展翼', start: 0.70, end: 0.88 },
+      { key: 'tiptuck', label: '折翼尖', start: 0.88, end: 1.00 },
+    ],
+    wingX: 0.020,
+    dihedral: 0.50,
+    // 翼尖折痕离中线的距离与下折角（弧度，约 52°）。
+    // 折痕在展翼前压出，52° 是相对翼面的额外弯折；翼面本身还有 dihedral 的抬升，
+    // 所以成品翼尖落在大约水平线下方，读成鸟翼。
+    tipX: 0.040,
+    tipFold: 0.9,
+    tipDir: -1,
+    flight: 1.1,
+    ready: { dist: 0.13, pitch: -0.03, yaw: 0.32, lookX: -0.05, lookY: 0.015 },
+  },
+  hammer: {
+    id: 'hammer',
+    label: '平头飞镖',
+    desc: '机头切平，钝头最稳',
+    // 飞镖的四步照旧，收角之后多折一刀「切头」：在鼻尖后方 10mm 处横着
+    // 把整个尖头翻回身上，前沿从尖点变成一段 10mm 的直线。
+    // 试过「跳过对角折、直接把整条顶边压下来」，那样机头是钝的但整张纸只剩
+    // 74mm 长、前宽后尖，读出来是一只鸟而不是飞机（实测包围盒 y 从 [0,136]
+    // 缩成 [62,136]）；切头是在完整飞镖机身上做的局部改动，读起来最像平头飞镖。
+    stages: [
+      { key: 'corner', label: '对角', start: 0.00, end: 0.18 },
+      { key: 'nose', label: '锁鼻', start: 0.18, end: 0.34 },
+      { key: 'corner2', label: '收角', start: 0.34, end: 0.52 },
+      { key: 'cutnose', label: '切头', start: 0.52, end: 0.70 },
+      { key: 'half', label: '合身', start: 0.70, end: 0.86 },
+      { key: 'wing', label: '展翼', start: 0.86, end: 1.00 },
+    ],
+    noseCut: 0.010,
+    wingX: 0.017,
+    dihedral: 0.46,
+    flight: 0.98,
+    // 平头飞镖比飞镖更宽更扁，机身后 3/4 的低机位只能看到一片板；
+    // 抬高俯角（pitch 正值）把整个平面图带进来，翼面和切平的机头同时读得出来。
+    ready: { dist: 0.22, pitch: 0.05, yaw: 0.34, lookX: -0.04, lookY: -0.020 },
+  },
 };
 
 export const DEFAULT_RECIPE = 'dart';
@@ -118,8 +167,13 @@ export function foldDefs(recipe = RECIPES[DEFAULT_RECIPE]) {
     nose: { a: v(-W, noseY), b: v(W, noseY), side: +1 },
     corner2L: { a: v(0, noseY), b: v(-hw, H - W), side: -1 },
     corner2R: { a: v(0, noseY), b: v(hw, H - W), side: +1 },
+    // 切头（平头飞镖）：在鼻尖后方 cut 毫米处横折一刀，把尖头翻回去，前沿变成一段直线
+    cutnose: { a: v(-W, noseY - (recipe.noseCut || 0)), b: v(W, noseY - (recipe.noseCut || 0)), side: +1 },
     half: { a: v(0, -0.1), b: v(0, H + 0.1), side: -1 },
     wing: { a: v(-wingX, -0.1), b: v(-wingX, H + 0.1), side: +1 },
+    // 翼尖折痕（燕子）：左右各一条竖线，画在**摊平**的纸上
+    tipL: { a: v(-(recipe.tipX || 0.048), -0.1), b: v(-(recipe.tipX || 0.048), H + 0.1), side: +1 },
+    tipR: { a: v(recipe.tipX || 0.048, -0.1), b: v(recipe.tipX || 0.048, H + 0.1), side: -1 },
   };
 }
 
@@ -402,6 +456,34 @@ export function buildSheet(progress, recipeId = DEFAULT_RECIPE) {
     const lift = maxLevel(faces) + 1;
     faces = foldFlap(faces, d.corner2L, Math.PI * tCorner2, { lift });
     faces = foldFlap(faces, d.corner2R, Math.PI * tCorner2, { lift });
+  }
+
+  // 3.4 切头（平头飞镖）：鼻尖后方横折一刀，把尖头翻回去。
+  // 动的是「鼻尖那一叠」的全部层（折角 + 锁鼻带），不是只折最上面一层，
+  // 所以用整叠抬升（maxLevel+1）而不是 foldFlap —— 真实折的时候也是把
+  // 整个尖头一起翻回去，层间次序原封不动。
+  const tCut = stageProgress(R, 'cutnose', p);
+  if (tCut > 0) {
+    faces = foldSheet(faces, d.cutnose, Math.PI * tCut, { levelShift: maxLevel(faces) + 1 });
+  }
+
+  // 3.5 折翼尖（燕子）：必须在**展翼之前**、纸还摊平的时候压这道折痕。
+  // 展翼之后翼面已经侧立，翼尖折痕落在 x-z 平面里，而折刀只认纸面内的折线
+  // （signedDist 只看 x/y、旋转轴 b−a 的 z 恒为 0）；而且那时两翼分居中线两侧，
+  // 一条竖直折线只可能碰到其中一翼。实测改之前这一步对几何**毫无作用**
+  // （p=0.88 与 p=1 的顶点数、包围盒逐字节相同）。
+  // 放在合身之前还有额外好处：左右两片原纸都在，两条折痕各自只折自己那侧，
+  // 合身与展翼随后把整条带子（含折角）一起转过去，翼尖就带着相对翼面的弯折。
+  // 两片必须用**同号**角度：foldSheet 内部会按「移动侧朝 +z 抬」自动定轴符号
+  // （见 sample 那段），tipR 的轴因此被翻成 −y，所以同号 = 同一个 z 方向。
+  // 真正要对称的条件是「摊平状态下左右两片往同一侧抬」，这样中线翻折（z 取反）
+  // 之后两片才互为镜像；用异号会让一片抬、一片落（实测最终
+  // z ∈ [−0.0277, +0.0480]，只有一翼被折到）。
+  const tTip = stageProgress(R, 'tiptuck', p);
+  if (tTip > 0) {
+    const tipAngle = (R.tipFold || 0.95) * tTip * (R.tipDir || 1);
+    faces = foldSheet(faces, d.tipL, tipAngle);
+    faces = foldSheet(faces, d.tipR, tipAngle);
   }
 
   // 4. 沿中线合拢机身。被翻过来的那一半打上 top 标签（层号不可靠，见上）
