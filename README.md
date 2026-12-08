@@ -2,7 +2,7 @@
 
 把一张照片折成纸飞机：五道折痕来回 scrub，蓄力放飞，拖拽环着看它飞。五种折法，午后阳光桌面木纹——折的是你的照片。
 
-线上版本：[onemac.fun/paper-plane/](https://onemac.fun/paper-plane/)
+在线玩：[onemac.fun/world/paper-plane/](https://onemac.fun/world/paper-plane/) ｜ 档案页：[onemac.fun/works/paper-plane/](https://onemac.fun/works/paper-plane/)
 
 ## 本地运行
 
