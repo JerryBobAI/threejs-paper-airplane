@@ -106,6 +106,12 @@
     text-transform: uppercase;
   }
 
+  /* 英文版 h1 只留一行主标题，装饰小字清空后整行收起（中文版 span 恒有内容，不受影响） */
+  .masthead h1 span:empty { display: none; }
+
+  /* 英文刻度标签比中文长，不许在 10px 小标签里折行（只在 html[lang=en] 作用域，中文行为不动） */
+  html[lang="en"] .ticks span { white-space: nowrap; }
+
   .masthead p {
     margin: 10px 0 0;
     font-size: 12.5px;
@@ -895,37 +901,38 @@
 
 <div id="ui">
   <header class="masthead">
-    <h1>纸飞机<span>Paper Airplane</span></h1>
-    <p>一张照片折成一架纸飞机。<br>午后，窗边，纸上的一次远行。</p>
+    <h1 data-en="Paper Airplane">纸飞机<span data-en="">Paper Airplane</span></h1>
+    <p data-en="Fold a photo into a paper plane.
+An afternoon, a window, a small journey on paper.">一张照片折成一架纸飞机。<br>午后，窗边，纸上的一次远行。</p>
   </header>
 
   <div class="sound" id="sound">
-    <button id="soundHint" type="button" hidden>轻触开声</button>
-    <button id="soundBtn" type="button" aria-label="设置" aria-haspopup="dialog" aria-expanded="false">
+    <button id="soundHint" type="button" hidden data-en="Tap for sound">轻触开声</button>
+    <button id="soundBtn" type="button" aria-label="设置" data-en-aria="Settings" aria-haspopup="dialog" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="3.1"/>
         <path d="M19.4 13.6a7.9 7.9 0 0 0 0-3.2l1.9-1.4-2-3.5-2.2.9a7.9 7.9 0 0 0-2.8-1.6L14.1 2h-4.2l-.4 2.8a7.9 7.9 0 0 0-2.8 1.6l-2.2-.9-2 3.5 1.9 1.4a7.9 7.9 0 0 0 0 3.2l-1.9 1.4 2 3.5 2.2-.9a7.9 7.9 0 0 0 2.8 1.6l.4 2.8h4.2l.4-2.8a7.9 7.9 0 0 0 2.8-1.6l2.2.9 2-3.5z"/>
       </svg>
     </button>
-    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="设置">
-      <div class="tabs" role="tablist" aria-label="设置分类">
-        <button class="tab" id="tabSound" type="button" role="tab" aria-selected="true" aria-controls="paneSound">声音</button>
-        <button class="tab" id="tabBg" type="button" role="tab" aria-selected="false" aria-controls="paneBg">背景</button>
+    <div class="sound-panel" id="soundPanel" role="dialog" aria-label="设置" data-en-aria="Settings">
+      <div class="tabs" role="tablist" aria-label="设置分类" data-en-aria="Settings">
+        <button class="tab" id="tabSound" type="button" role="tab" aria-selected="true" aria-controls="paneSound" data-en="Sound">声音</button>
+        <button class="tab" id="tabBg" type="button" role="tab" aria-selected="false" aria-controls="paneBg" data-en="Backdrop">背景</button>
       </div>
       <div class="pane" id="paneSound" role="tabpanel" aria-labelledby="tabSound">
         <button id="soundOn" type="button" role="switch" aria-checked="true">
-          <span>声音</span>
+          <span data-en="Sound">声音</span>
           <span class="pill"><i></i></span>
-          <em id="soundOnText">开</em>
+          <em id="soundOnText" data-en="On">开</em>
         </button>
         <label class="vol">
-          <span>音乐</span>
-          <input id="volMusic" type="range" min="0" max="100" step="5" value="45" aria-label="背景音乐音量">
+          <span data-en="Music">音乐</span>
+          <input id="volMusic" type="range" min="0" max="100" step="5" value="45" aria-label="背景音乐音量" data-en-aria="Music volume">
           <b id="volMusicV">45%</b>
         </label>
         <label class="vol">
-          <span>音效</span>
-          <input id="volSfx" type="range" min="0" max="100" step="5" value="80" aria-label="音效音量">
+          <span data-en="SFX">音效</span>
+          <input id="volSfx" type="range" min="0" max="100" step="5" value="80" aria-label="音效音量" data-en-aria="SFX volume">
           <b id="volSfxV">80%</b>
         </label>
       </div>
@@ -933,52 +940,52 @@
         <div class="bg-list" id="bgList">
           <button type="button" data-theme="desk" aria-pressed="true">
             <span class="swatch" style="--s1:#f6efd8;--s2:#a9b889;--s3:#55663f"></span>
-            <span class="bg-text"><b>窗边书桌</b><em>午后 · 树影</em></span>
+            <span class="bg-text"><b data-en="Desk by the window">窗边书桌</b><em data-en="Afternoon · tree shade">午后 · 树影</em></span>
             <span class="pick" aria-hidden="true"></span>
           </button>
           <button type="button" data-theme="coast" aria-pressed="false">
             <span class="swatch" style="--s1:#d8edf4;--s2:#8dc0cd;--s3:#2f6c7c"></span>
-            <span class="bg-text"><b>海边</b><em>海风 · 正午</em></span>
+            <span class="bg-text"><b data-en="Seaside">海边</b><em data-en="Sea breeze · noon">海风 · 正午</em></span>
             <span class="pick" aria-hidden="true"></span>
           </button>
           <button type="button" data-theme="dusk" aria-pressed="false">
             <span class="swatch" style="--s1:#f6d3a0;--s2:#d8895f;--s3:#5d4157"></span>
-            <span class="bg-text"><b>黄昏</b><em>落日 · 长影</em></span>
+            <span class="bg-text"><b data-en="Dusk">黄昏</b><em data-en="Sunset · long shadows">落日 · 长影</em></span>
             <span class="pick" aria-hidden="true"></span>
           </button>
         </div>
-        <p class="bg-note">每一套景连桌子一起换：木料、地板、窗框和桌边的小物都跟着走，纸还是这张纸。</p>
+        <p class="bg-note" data-en="Each backdrop swaps the whole desk — wood, floor, window frame, the small things beside it. The paper stays the same.">每一套景连桌子一起换：木料、地板、窗框和桌边的小物都跟着走，纸还是这张纸。</p>
       </div>
     </div>
   </div>
 
   <div class="footer">
     <div class="away" id="away">
-      <button id="retrieveBtn">取回纸飞机</button>
-      <button class="primary" id="reflyBtn">再飞一次</button>
+      <button id="retrieveBtn" data-en="Retrieve the plane">取回纸飞机</button>
+      <button class="primary" id="reflyBtn" data-en="Fly again">再飞一次</button>
     </div>
     <div id="toast"></div>
     <section class="dock" id="dock">
-      <div class="styles" id="styles" role="group" aria-label="折法">
-        <span class="cap">折法</span>
-        <button data-recipe="dart" aria-pressed="true">经典飞镖</button>
-        <button data-recipe="glider" aria-pressed="false">宽翼滑翔机</button>
-        <button data-recipe="wide" aria-pressed="false">宽体飞镖</button>
-        <button data-recipe="swift" aria-pressed="false">燕子</button>
-        <button data-recipe="hammer" aria-pressed="false">平头飞镖</button>
+      <div class="styles" id="styles" role="group" aria-label="折法" data-en-aria="Folds">
+        <span class="cap" data-en="Fold">折法</span>
+        <button data-recipe="dart" aria-pressed="true" data-en="Classic dart">经典飞镖</button>
+        <button data-recipe="glider" aria-pressed="false" data-en="Wide-wing glider">宽翼滑翔机</button>
+        <button data-recipe="wide" aria-pressed="false" data-en="Broad dart">宽体飞镖</button>
+        <button data-recipe="swift" aria-pressed="false" data-en="Swallow">燕子</button>
+        <button data-recipe="hammer" aria-pressed="false" data-en="Flat-nose dart">平头飞镖</button>
       </div>
       <div class="row">
-        <button class="primary" id="foldBtn">折成飞机</button>
-        <label class="btn" id="uploadBtn" for="file">换一张照片</label>
+        <button class="primary" id="foldBtn" data-en="Fold it">折成飞机</button>
+        <label class="btn" id="uploadBtn" for="file" data-en="New photo">换一张照片</label>
         <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
-        <button id="fitBtn" aria-pressed="false" title="照片在纸面上的填充方式">完整显示</button>
+        <button id="fitBtn" aria-pressed="false" title="照片在纸面上的填充方式" data-en="Fit the page" data-en-title="How the photo fills the page">完整显示</button>
       </div>
       <div class="rail-wrap">
         <div class="ticks" id="ticks">
-          <span>对折</span><span>锁鼻</span><span>再收角</span><span>合身</span><span>展翼</span>
+          <span data-en="Fold">对折</span><span data-en="Nose">锁鼻</span><span data-en="Tuck">再收角</span><span data-en="Body">合身</span><span data-en="Wings">展翼</span>
         </div>
-        <input id="rail" type="range" min="0" max="1000" value="0" aria-label="折叠进度">
-        <div class="hint" id="hint">拖动滑杆逐折查看，或按「折成飞机」。</div>
+        <input id="rail" type="range" min="0" max="1000" value="0" aria-label="折叠进度" data-en-aria="Fold progress">
+        <div class="hint" id="hint" data-en='Pick a fold, drag the slider to step through it, or press "Fold it".'>拖动滑杆逐折查看，或按「折成飞机」。</div>
       </div>
     </section>
   </div>
@@ -993,10 +1000,30 @@
       </svg>
     </div>
   </div>
-  <div>正在布置书桌</div>
+  <div data-en="Setting the desk">正在布置书桌</div>
   <div class="bar"><i></i></div>
 </div>
 
+<script>
+  // ?lang=en：静态文案换英文（动态文案走 src/i18n.js 的 t()）。无参数时这里零操作，中文 DOM 原样。
+  // 文本节点逐个替换而不是 textContent 整体覆盖：副标里混着 <br>（两行结构）、h1 里混着装饰 <span>，都不能动结构
+  (function () {
+    if (new URLSearchParams(location.search).get('lang') !== 'en') return;
+    document.documentElement.lang = 'en';
+    document.title = 'Paper Airplane';
+    for (const el of document.querySelectorAll('[data-en]')) {
+      // data-en 为空值 = 英文版整个收起（h1 装饰小字），textContent='' 会把子节点清干净，:empty 才能命中
+      if (!el.dataset.en) { el.textContent = ''; continue; }
+      const parts = el.dataset.en.split('\n');
+      let pi = 0;
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3 && pi < parts.length) n.textContent = parts[pi++];
+      }
+    }
+    for (const el of document.querySelectorAll('[data-en-aria]')) el.setAttribute('aria-label', el.dataset.enAria);
+    for (const el of document.querySelectorAll('[data-en-title]')) el.title = el.dataset.enTitle;
+  })();
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

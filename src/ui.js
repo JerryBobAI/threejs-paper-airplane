@@ -1,5 +1,6 @@
 // 轻量 UI：折法选择、进度轨、上传、状态文案
 import { RECIPES } from './paper/engine.js';
+import { IS_EN, t, STAGE_EN, DESC_EN } from './i18n.js';
 
 export function createUI({
   onFold, onSeek, onSeekStart, onUpload, onFit, onRetrieve, onRefly, onRecipe,
@@ -84,13 +85,13 @@ export function createUI({
     ticksEl.textContent = '';
     for (const s of R.stages) {
       const sp = document.createElement('span');
-      sp.textContent = s.label;
+      sp.textContent = IS_EN ? (STAGE_EN[s.label] ?? s.label) : s.label;
       ticksEl.append(sp);
     }
     tickEls = [...ticksEl.children];
     recipeBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.recipe === id ? 'true' : 'false'));
     const active = recipeBtns.find((b) => b.dataset.recipe === id);
-    if (active && R.desc) active.title = R.desc;
+    if (active && R.desc) active.title = IS_EN ? (DESC_EN[R.desc] ?? R.desc) : R.desc;
     setProgress(Number(rail.value) / 1000);
   };
 
@@ -100,14 +101,14 @@ export function createUI({
     const isReady = next === 'ready';
     const isFlying = next === 'flying';
     const isAway = next === 'away';
-    if (isPhoto) hints.textContent = '选一种折法，拖滑杆逐折查看，或按「折成飞机」。';
-    else if (isFolding) hints.textContent = '沿着折痕，一点一点。';
+    if (isPhoto) hints.textContent = t('hintPhoto');
+    else if (isFolding) hints.textContent = t('hintFolding');
     else if (isReady)
       hints.textContent = touchFirst
-        ? '点一下纸飞机放飞 · 单指拖拽环视 · 双指捏合缩放'
-        : '点一下纸飞机放飞 · 拖拽环视 · 滚轮缩放';
-    else if (isFlying) hints.textContent = '它飞出去了。';
-    else if (isAway) hints.textContent = '它飞远了，融进窗外的绿意里。';
+        ? t('hintReadyTouch')
+        : t('hintReadyMouse');
+    else if (isFlying) hints.textContent = t('hintFlying');
+    else if (isAway) hints.textContent = t('hintAway');
   };
 
   const setState = (next) => {
@@ -120,7 +121,7 @@ export function createUI({
 
     foldBtn.hidden = isFlying || isAway;
     foldBtn.disabled = isFolding;
-    foldBtn.textContent = isPhoto ? '折成飞机' : '重新折一遍';
+    foldBtn.textContent = isPhoto ? t('foldStart') : t('foldAgain');
     foldBtn.classList.toggle('primary', isPhoto || isReady);
 
     uploadBtn.classList.toggle('disabled', isFolding || isFlying);
@@ -151,7 +152,7 @@ export function createUI({
   const setFit = (mode) => {
     fit = mode;
     fitBtn.setAttribute('aria-pressed', mode === 'cover' ? 'true' : 'false');
-    fitBtn.textContent = mode === 'cover' ? '铺满纸面' : '完整显示';
+    fitBtn.textContent = mode === 'cover' ? t('fitCover') : t('fitContain');
   };
 
   const ready = () => {
@@ -301,7 +302,7 @@ export function createUI({
     if (!s) return;
     sound.classList.toggle('muted', !s.on);
     soundOn.setAttribute('aria-checked', s.on ? 'true' : 'false');
-    soundOnText.textContent = s.on ? '开' : '关';
+    soundOnText.textContent = s.on ? t('soundOn') : t('soundOff');
     volMusic.value = String(Math.round(s.music * 100));
     volSfx.value = String(Math.round(s.sfx * 100));
     volMusicV.textContent = `${Math.round(s.music * 100)}%`;

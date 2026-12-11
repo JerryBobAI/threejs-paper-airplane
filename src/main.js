@@ -19,6 +19,7 @@ import { Flight } from './flight.js';
 import { createUI } from './ui.js';
 import { PaperAudio } from './audio.js';
 import { looksLikeHeif, isHeifByMagic, decodeHeif, loadImageBlob } from './heic.js';
+import { t } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -400,7 +401,7 @@ async function init() {
   async function handleUpload(file) {
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) {
-      ui.toast('照片太大了，换一张 15MB 以内的。');
+      ui.toast(t('toastTooLarge'));
       return;
     }
     try {
@@ -410,7 +411,7 @@ async function init() {
         img = await loadImageBlob(file);
       } catch (nativeErr) {
         if (!looksLikeHeif(file) && !(await isHeifByMagic(file))) throw nativeErr;
-        ui.toast('正在读取 HEIC 照片…', 8000);
+        ui.toast(t('toastHeic'), 8000);
         const jpeg = await decodeHeif(file);
         img = await loadImageBlob(jpeg);
         ui.hideToast();
@@ -428,7 +429,7 @@ async function init() {
       applyProgress(true);
       setState('photo');
     } catch {
-      ui.toast('这张图读不出来，换一张试试。');
+      ui.toast(t('toastUnreadable'));
     }
   }
 
@@ -612,9 +613,9 @@ init().catch((err) => {
   if (!loader) return;
   loader.textContent = '';
   const line1 = document.createElement('div');
-  line1.textContent = '这个浏览器暂时开不了这场折叠。';
+  line1.textContent = t('errTitle');
   const line2 = document.createElement('div');
   line2.style.cssText = 'font-size:11px;opacity:.6;letter-spacing:.08em;margin-top:10px;max-width:70vw;text-align:center';
-  line2.textContent = err && err.message ? String(err.message).slice(0, 120) : 'WebGL / 资源加载失败';
+  line2.textContent = err && err.message ? String(err.message).slice(0, 120) : t('errFallback');
   loader.append(line1, line2);
 });
