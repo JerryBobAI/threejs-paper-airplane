@@ -862,12 +862,12 @@
   }
 
   /* 中段宽度（16/10 iframe 内嵌视口 ~1080px 最常见）：英文折法/操作按钮比中文宽一大截，
-     三段横排会把中间滑杆列挤到不可用（hint 竖排、dock 被撑高）——退两行：折法+操作一行，
-     滑杆独占整行。中文在 900–1220px 也走两行，hint 更宽反而舒服 */
+     三段横排会把中间滑杆列挤到不可用（hint 竖排、dock 被撑高）——退两行：滑杆独占首行
+     （2026-12-11 用户定），折法+操作次行。中文在 900–1220px 也走两行，hint 更宽反而舒服 */
   @media (max-width: 1220px) and (min-width: 901px) {
     .dock {
       grid-template-columns: auto auto;
-      grid-template-areas: "styles row" "rail rail";
+      grid-template-areas: "rail rail" "styles row";
     }
   }
 
