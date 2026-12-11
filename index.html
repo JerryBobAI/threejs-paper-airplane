@@ -861,6 +861,16 @@
     100% { transform: translateX(340%); }
   }
 
+  /* 中段宽度（16/10 iframe 内嵌视口 ~1080px 最常见）：英文折法/操作按钮比中文宽一大截，
+     三段横排会把中间滑杆列挤到不可用（hint 竖排、dock 被撑高）——退两行：折法+操作一行，
+     滑杆独占整行。中文在 900–1220px 也走两行，hint 更宽反而舒服 */
+  @media (max-width: 1220px) and (min-width: 901px) {
+    .dock {
+      grid-template-columns: auto auto;
+      grid-template-areas: "styles row" "rail rail";
+    }
+  }
+
   /* 三段式放不下时退回竖排：折法 → 操作 → 进度（进度留最后，滑杆要独占一行好拖） */
   @media (max-width: 900px) {
     .dock {
