@@ -4,6 +4,15 @@
 
 在线玩：[onemac.fun/world/paper-plane/](https://onemac.fun/world/paper-plane/) ｜ 档案页：[onemac.fun/works/paper-plane/](https://onemac.fun/works/paper-plane/)
 
+![照片纸飞机首页，窗边的照片和五种折法](docs/screenshots/home.jpg)
+
+<details>
+<summary>照片折成纸飞机，准备放飞</summary>
+
+![照片折成纸飞机，准备放飞](docs/screenshots/play.jpg)
+
+</details>
+
 ## 本地运行
 
 ```bash
